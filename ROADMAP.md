@@ -4,9 +4,9 @@ Phase 0 — Cadrage
 [x] Écrire le dictionnaire des données
 
 Phase 1 — Data
-[ ] Terminer l’EDA
-[ ] Nettoyer et préparer les données
-[ ] Créer les features et le split temporel
+[x] Terminer l’EDA
+[x] Nettoyer et préparer les données
+[x] Créer les features et le split temporel
 
 Phase 2 — ML
 [ ] Implémenter une baseline
