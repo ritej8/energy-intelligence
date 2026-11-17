@@ -1,111 +1,165 @@
+import copy
 import json
+from pathlib import Path
 
-import numpy as np
-import pandas as pd
 import pytest
+from pydantic import ValidationError
 
-from evidence import LIMITS, build_evidence, evidence_for_events, validate_evidence, write_jsonl
+from backend.llm.evidence_schema import Evidence, Duration, Moment, PriorityLevel, Scope, Shape
 
-T0 = pd.Timestamp("2016-03-01 22:00")
-
-
-def full_event(**over):
-    row = {
-        "event_id": np.int64(7), "incident_id": np.int64(3), "building_id": np.int64(1253),
-        "site_id": 9.0, "primary_use": "Education",
-        "start": T0, "end": T0 + pd.Timedelta(hours=11), "duration_hours": 12.0,
-        "scored_hours": 12, "missing_hours": 0.0, "peak_time": T0 + pd.Timedelta(hours=3),
-        "max_score": 0.9991234, "mean_score": 0.97, "anomalous_hours": 12, "seed_hours": 9,
-        "peak_meter_reading": 0.0, "peak_expected_reading": 330.25, "peak_mediane_ref": 320.0,
-        "ratio_min": 0.0, "ratio_mean": 0.01, "ratio_max": 0.05, "reading_range": 0.0,
-        "cat_forme": "arrêt complet", "cat_duree": "soutenue", "cat_portee": "majorité du site",
-        "cat_moment": "nuit", "flat_reading": np.bool_(True),
-        "category": "arrêt complet · soutenue · majorité du site · nuit · valeur constante",
-        "priority": "haute", "priority_points": np.int64(8), "priority_reasons": "forme +3, durée +2, portée +2, score +1",
-        "site_buildings_affected": 14, "site_share_affected": 0.93,
-    }
-    row.update(over)
-    return row
+SAMPLE_FILE = Path(__file__).parent / "evidence_sample.jsonl"
 
 
-DETECTION = {"model": "HistGradientBoostingClassifier", "threshold": 0.906, "continue_threshold": 0.7}
+def real_records():
+    return [json.loads(line) for line in SAMPLE_FILE.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def test_full_event_gives_all_blocks_with_plain_json_types():
-    ev = build_evidence(full_event(), detection=DETECTION)
-    assert ev["event_id"] == 7 and isinstance(ev["event_id"], int)
-    assert ev["building"] == {"building_id": 1253, "site_id": 9, "primary_use": "Education"}
-    assert isinstance(ev["building"]["site_id"], int)           # 9.0 from a float column becomes 9
-    assert ev["period"]["start"] == "2016-03-01T22:00:00"
-    assert ev["period"]["peak_time"] == "2016-03-02T01:00:00"
-    assert ev["detection"]["model"] == "HistGradientBoostingClassifier"
-    assert ev["detection"]["max_score"] == 0.999
-    assert ev["observation"]["expected_at_peak_hour"] == 330.25
-    assert ev["category"]["constant_reading"] is True
-    assert ev["priority"] == {"level": "haute", "points": 8, "reasons": "forme +3, durée +2, portée +2, score +1"}
-    assert ev["site_context"]["buildings_affected_at_same_time"] == 14
-    json.dumps(ev, allow_nan=False)
+@pytest.fixture
+def record():
+    return copy.deepcopy(real_records()[0])
 
 
-def test_missing_and_nan_values_become_null_not_invented():
-    ev = build_evidence(full_event(peak_expected_reading=float("nan"), primary_use=None,
-                                   peak_mediane_ref=pd.NA, ratio_max=np.nan))
-    assert ev["observation"]["expected_at_peak_hour"] is None
-    assert ev["observation"]["usual_level_28_days"] is None
-    assert ev["observation"]["ratio_max"] is None
-    assert ev["building"]["primary_use"] is None
-    json.dumps(ev, allow_nan=False)
+def rejected(record):
+    with pytest.raises(ValidationError):
+        Evidence.model_validate(record)
 
 
-def test_minimal_event_still_works():
-    ev = build_evidence({"event_id": 1, "building_id": 5, "start": T0, "end": T0})
-    assert ev["category"]["shape"] is None and ev["priority"]["level"] is None
-    assert ev["incident"] is None
+# ---- valid inputs -----------------------------------------------------------
+
+def test_real_records_are_valid():
+    for rec in real_records():
+        Evidence.model_validate(rec)
 
 
-def test_required_fields_are_enforced():
-    with pytest.raises(ValueError):
-        build_evidence({"event_id": 1, "building_id": 5, "start": T0})
+def test_timestamps_become_datetimes(record):
+    e = Evidence.model_validate(record)
+    assert e.period.start.year == 2016 and e.period.end > e.period.start
 
 
-def test_limits_state_that_the_cause_is_unknown():
-    ev = build_evidence(full_event())
-    assert ev["limits"] == list(LIMITS)
-    assert "unknown" in ev["limits"][0].lower()
-    assert not any(key in ev for key in ("cause", "diagnosis", "probable_cause"))
+def test_one_hour_event_is_valid(record):
+    record["period"].update(start="2016-01-20T03:00:00", end="2016-01-20T03:00:00",
+                            duration_hours=1.0, scored_hours=1, missing_hours=0.0, peak_time="2016-01-20T03:00:00")
+    record["detection"].update(flagged_hours=1, seed_hours=1)
+    Evidence.model_validate(record)
 
 
-def test_incident_block_is_added_when_given():
-    incident = pd.Series({"incident_id": 3, "n_buildings": 14, "n_events": 15,
-                          "start": T0, "end": T0 + pd.Timedelta(hours=20), "duration_hours": 21.0,
-                          "site_share_affected": 0.93})
-    ev = build_evidence(full_event(), incident=incident)
-    assert ev["incident"]["n_buildings"] == 14
-    assert ev["incident"]["start"] == "2016-03-01T22:00:00"
+def test_track_record_is_optional_and_parsed_when_present(record):
+    assert Evidence.model_validate(record).track_record is None
+    record["track_record"] = {"group": "haute · un seul bâtiment", "events_in_reference": 259,
+                              "share_matching_labeled_anomaly": 0.687, "meaning": "prediction quality, not cause"}
+    assert Evidence.model_validate(record).track_record.share_matching_labeled_anomaly == 0.687
 
 
-def test_evidence_for_events_links_incidents_and_writes_jsonl(tmp_path):
-    events = pd.DataFrame([full_event(), full_event(event_id=8, incident_id=4, building_id=99)])
-    incidents = pd.DataFrame([
-        {"incident_id": 3, "n_buildings": 14, "n_events": 15, "start": T0, "end": T0, "duration_hours": 1.0,
-         "site_share_affected": 0.9}])
-    items = evidence_for_events(events, DETECTION, incidents)
-    assert len(items) == 2
-    assert items[0]["incident"]["n_buildings"] == 14
-    assert items[1]["incident"] is None                       # incident 4 not in the table
-    path = tmp_path / "evidence.jsonl"
-    write_jsonl(items, path)
-    lines = path.read_text(encoding="utf-8").strip().splitlines()
-    assert len(lines) == 2
-    assert json.loads(lines[1])["building"]["building_id"] == 99
+def test_detection_keeps_extra_parameters(record):
+    record["detection"]["custom_parameter"] = 42
+    assert Evidence.model_validate(record).detection.custom_parameter == 42
 
 
-def test_validate_rejects_nan_and_missing_blocks():
-    good = build_evidence(full_event())
-    bad = dict(good)
-    bad["observation"] = {"ratio_min": float("nan")}
-    with pytest.raises(ValueError):
-        validate_evidence(bad)
-    del good["priority"]
-    with pytest.raises(ValueError):
-        validate_evidence(good)
+# ---- rejected inputs --------------------------------------------------------
+
+def test_end_before_start_is_rejected(record):
+    record["period"]["end"] = "2016-01-19T10:00:00"
+    rejected(record)
+
+
+def test_wrong_duration_is_rejected(record):
+    record["period"]["duration_hours"] = 99.0
+    rejected(record)
+
+
+def test_scored_plus_missing_must_match_duration(record):
+    record["period"]["missing_hours"] = 3.0
+    rejected(record)
+
+
+def test_peak_outside_the_event_is_rejected(record):
+    record["period"]["peak_time"] = "2016-02-01T00:00:00"
+    rejected(record)
+
+
+@pytest.mark.parametrize("path,value", [
+    (("priority", "level"), "urgent"),
+    (("category", "shape"), "banana"),
+    (("category", "duration"), "eternelle"),
+    (("category", "scope"), "tout le pays"),
+    (("category", "moment"), "midi"),
+])
+def test_unknown_labels_are_rejected(record, path, value):
+    record[path[0]][path[1]] = value
+    rejected(record)
+
+
+@pytest.mark.parametrize("path,value", [
+    (("observation", "ratio_min"), -5),
+    (("observation", "reading_at_peak_hour"), -1),
+    (("site_context", "share_of_site_affected"), 1.7),
+    (("detection", "max_score"), 1.2),
+    (("detection", "threshold"), -0.1),
+    (("priority", "points"), -1),
+])
+def test_out_of_range_numbers_are_rejected(record, path, value):
+    record[path[0]][path[1]] = value
+    rejected(record)
+
+
+def test_continue_threshold_above_threshold_is_rejected(record):
+    record["detection"]["continue_threshold"] = 0.95
+    rejected(record)
+
+
+def test_seed_hours_above_flagged_hours_is_rejected(record):
+    record["detection"]["seed_hours"] = 20
+    rejected(record)
+
+
+def test_unknown_top_level_field_is_rejected(record):
+    record["cause"] = "chiller failure"
+    rejected(record)
+
+
+def test_unknown_nested_field_is_rejected(record):
+    record["priority"]["probable_cause"] = "x"
+    rejected(record)
+
+
+def test_missing_limits_is_rejected(record):
+    record["limits"] = []
+    rejected(record)
+
+
+def test_missing_category_is_rejected(record):
+    del record["category"]["shape"]
+    rejected(record)
+
+
+def test_wrong_schema_version_is_rejected(record):
+    record["schema_version"] = "2.0"
+    rejected(record)
+
+
+def test_incident_id_mismatch_is_rejected(record):
+    record["incident_id"] = 1
+    rejected(record)
+
+
+def test_incident_with_fewer_events_than_buildings_is_rejected(record):
+    record["incident"]["n_events"] = 2
+    rejected(record)
+
+
+def test_affected_buildings_cannot_exceed_incident_buildings(record):
+    record["site_context"]["buildings_affected_at_same_time"] = 500
+    rejected(record)
+
+
+# ---- contract with the decision engine --------------------------------------
+
+def test_labels_match_the_decision_engine():
+    categories = pytest.importorskip("categories")
+    priority = pytest.importorskip("priority")
+    from typing import get_args
+    assert set(get_args(Shape)) == set(categories.FORME)
+    assert set(get_args(Duration)) == set(categories.DUREE)
+    assert set(get_args(Scope)) == set(categories.PORTEE)
+    assert set(get_args(Moment)) == set(categories.MOMENT)
+    assert set(get_args(PriorityLevel)) == {priority.LOW, priority.MEDIUM, priority.HIGH}

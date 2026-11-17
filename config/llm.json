@@ -1,0 +1,6 @@
+{
+    "provider": "google",
+    "model": "gemini-3.8-flash",
+    "timeout": 30,
+    "max_retries": 3
+}
