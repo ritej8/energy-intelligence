@@ -1,0 +1,62 @@
+<div class="page stack">
+  <app-page-header title="Bâtiments" subtitle="Bâtiments du jeu d'entraînement, avec le nombre d'événements détectés."></app-page-header>
+
+  <ng-container *ngIf="vm$ | async as vm">
+    <form class="card" [formGroup]="form" (ngSubmit)="apply()">
+      <div class="row" style="align-items: flex-end">
+        <label class="field" style="min-width: 220px">Rechercher un bâtiment
+          <input type="search" formControlName="q" placeholder="Numéro commençant par…" autocomplete="off" />
+        </label>
+        <label class="field">Site n°<input type="number" min="1" formControlName="site_id" /></label>
+        <label class="field">Usage
+          <input type="text" formControlName="primary_use" list="uses" placeholder="ex. Education" />
+          <datalist id="uses"><option *ngFor="let use of uses$ | async" [value]="use"></option></datalist>
+        </label>
+        <label class="field">Événements
+          <select formControlName="has_events"><option value="">Indifférent</option><option value="true">Avec événements</option><option value="false">Sans événement</option></select>
+        </label>
+        <button type="submit" class="btn btn-primary">Appliquer</button>
+        <button type="button" class="btn" (click)="reset()">Réinitialiser</button>
+      </div>
+    </form>
+
+    <section class="card">
+      <div class="card-head" *ngIf="vm.load.status === 'loaded'"><h2>{{ vm.load.data.total | number }} bâtiment(s)</h2></div>
+      <app-state-message [state]="vm.load" [empty]="isEmptyPage(vm.load)" emptyText="Aucun bâtiment ne correspond à cette recherche." (retry)="retry()"></app-state-message>
+
+      <ng-container *ngIf="vm.load.status === 'loaded' && vm.load.data.items.length > 0">
+        <div class="table-wrap">
+          <table class="data">
+            <thead>
+              <tr>
+                <th app-sort-header label="Bâtiment" field="building_id" [sortBy]="vm.query.sort_by" [order]="vm.query.order" (sortChange)="onSort($event)"></th>
+                <th>Site</th>
+                <th>Usage</th>
+                <th class="num" title="Surface en pieds carrés (donnée source)">Surface (sq ft)</th>
+                <th class="num">Année</th>
+                <th class="num">Étages</th>
+                <th app-sort-header class="num" label="Événements" field="n_events" [sortBy]="vm.query.sort_by" [order]="vm.query.order" (sortChange)="onSort($event)"></th>
+                <th app-sort-header class="num" label="Priorité haute" field="n_high" [sortBy]="vm.query.sort_by" [order]="vm.query.order" (sortChange)="onSort($event)"></th>
+                <th>Priorité max</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let b of vm.load.data.items; trackBy: trackById">
+                <td><a [routerLink]="['/buildings', b.building_id]">{{ b.building_id }}</a></td>
+                <td>{{ b.site_id ?? '—' }}</td>
+                <td>{{ b.primary_use ?? '—' }}</td>
+                <td class="num">{{ b.square_feet === null ? '—' : (b.square_feet | number) }}</td>
+                <td class="num">{{ b.year_built ?? '—' }}</td>
+                <td class="num">{{ b.floor_count ?? '—' }}</td>
+                <td class="num">{{ b.n_events }}</td>
+                <td class="num">{{ b.n_high }}</td>
+                <td><app-priority-badge [level]="b.max_priority"></app-priority-badge><span *ngIf="b.max_priority === null" class="muted">—</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <app-pagination [page]="vm.query.page" [pageSize]="vm.query.page_size" [total]="vm.load.data.total" (pageChange)="onPage($event)" (pageSizeChange)="onPageSize($event)"></app-pagination>
+      </ng-container>
+    </section>
+  </ng-container>
+</div>

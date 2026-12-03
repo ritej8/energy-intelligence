@@ -1,0 +1,60 @@
+[
+  {
+    "event_id": 1227,
+    "language": "fr",
+    "explanation": {
+      "summary": "Le bâtiment 879 (site 9) affiche une lecture de 1,0 pendant 8 heures consécutives, du 20 janvier 2016 à 03 h jusqu'à 10 h, alors que la valeur attendue pour cette heure est de 251,5. Le même phénomène touche 39 bâtiments du site 9 (92,9 % du site).",
+      "observations": [
+        "Le niveau habituel indiqué dans le dossier est de 260,0 ; le rapport entre la lecture et la valeur attendue est de 0,003 à 0,004.",
+        "La lecture ne varie pas du tout pendant l'événement (écart nul entre sa valeur la plus basse et la plus haute).",
+        "L'incident 872 regroupe 39 événements sur la même période de 8 heures.",
+        "Le détecteur est très affirmatif (score maximal 1,0) et l'événement est classé en priorité haute (8 points)."
+      ],
+      "cannot_conclude": "Les données ne disent pas pourquoi. Une lecture figée à une valeur très basse sur presque tout un site est compatible avec un arrêt réel des équipements ou de l'alimentation, mais aussi avec un problème de collecte ou de transmission des mesures. Rien dans le dossier ne permet de trancher.",
+      "checks": [
+        {
+          "action": "Consulter le journal d'exploitation et les alarmes de la supervision du site pour le 20 janvier, entre 03 h et 10 h.",
+          "reason": "Elles peuvent signaler une coupure d'alimentation, un arrêt programmé ou une perte de communication des compteurs."
+        },
+        {
+          "action": "Regarder si les relevés retrouvent un rythme normal après 10 h.",
+          "reason": "Cela permet de savoir si l'événement est ponctuel ou s'il se prolonge."
+        },
+        {
+          "action": "Demander à l'exploitant si les 39 bâtiments dépendent d'un même point d'alimentation ou d'un même système de collecte de données.",
+          "reason": "Un point commun pourrait expliquer un effet simultané sur tout le site."
+        }
+      ],
+      "reliability_note": null
+    }
+  },
+  {
+    "event_id": 2,
+    "language": "fr",
+    "explanation": {
+      "summary": "Le bâtiment 108 (site 1) affiche une lecture de 189,108 qui ne change pas du tout pendant 12 heures, du 19 juin 2016 à 12 h jusqu'à 23 h, alors que le niveau est proche de la valeur attendue de 185,25.",
+      "observations": [
+        "Le rapport entre la lecture et la valeur attendue reste entre 0,894 et 1,021 : ce n'est pas le niveau qui est inhabituel, mais l'absence totale de variation.",
+        "L'événement est classé week-end, et 6 bâtiments du site 1 (60 % du site) sont touchés en même temps.",
+        "L'incident 13 compte 9 événements et dure 19 heures, du 19 juin à 12 h au 20 juin à 06 h.",
+        "Le détecteur est très affirmatif (score maximal 0,994 ; score moyen 0,975) et l'événement est classé en priorité moyenne (4 points)."
+      ],
+      "cannot_conclude": "Il ne faut conclure ni à une surconsommation ni à une baisse : le niveau est proche de l'attendu. La cause n'est pas connue. Une même valeur répétée sur plusieurs bâtiments peut venir d'un problème de relevé ou de transmission, mais aussi d'un fonctionnement réellement à puissance constante. Le dossier ne permet pas de choisir.",
+      "checks": [
+        {
+          "action": "Dans la supervision ou le système de collecte, chercher des données manquantes ou répétées, ou une alarme de communication, le 19 juin entre 12 h et 23 h.",
+          "reason": "Une valeur répétée peut venir de la chaîne de mesure et non de la consommation."
+        },
+        {
+          "action": "Comparer avec les week-ends précédents.",
+          "reason": "Ces bâtiments fonctionnent peut-être habituellement à puissance constante le week-end."
+        },
+        {
+          "action": "Regarder si la valeur varie de nouveau après 23 h et si le même schéma est déjà arrivé.",
+          "reason": "Cela permet de savoir si le phénomène est isolé ou récurrent."
+        }
+      ],
+      "reliability_note": null
+    }
+  }
+]

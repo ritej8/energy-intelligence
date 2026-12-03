@@ -1,0 +1,43 @@
+<form class="card filters" [formGroup]="form" (ngSubmit)="apply()">
+  <div class="row">
+    <fieldset class="field-group">
+      <legend>Priorité</legend>
+      <div class="checks">
+        <label *ngFor="let level of priorities"><input type="checkbox" [formControlName]="level" /> {{ level }}</label>
+      </div>
+    </fieldset>
+
+    <label class="field">Forme
+      <select formControlName="cat_forme"><option value="">Toutes</option><option *ngFor="let v of formes" [value]="v">{{ v }}</option></select>
+    </label>
+    <label class="field">Durée
+      <select formControlName="cat_duree"><option value="">Toutes</option><option *ngFor="let v of durees" [value]="v">{{ v }}</option></select>
+    </label>
+    <label class="field">Portée
+      <select formControlName="cat_portee"><option value="">Toutes</option><option *ngFor="let v of portees" [value]="v">{{ v }}</option></select>
+    </label>
+    <label class="field">Moment
+      <select formControlName="cat_moment"><option value="">Tous</option><option *ngFor="let v of moments" [value]="v">{{ v }}</option></select>
+    </label>
+  </div>
+
+  <div class="row">
+    <label class="field">Bâtiment n°<input type="number" min="1" formControlName="building_id" /></label>
+    <label class="field">Site n°<input type="number" min="1" formControlName="site_id" /></label>
+    <label class="field">Usage<input type="text" formControlName="primary_use" placeholder="ex. Education" /></label>
+    <label class="field">Score min.<input type="number" min="0" max="1" step="0.01" formControlName="min_score" /></label>
+    <label class="field">Début après le<input type="date" formControlName="start_from" /></label>
+    <label class="field">Début avant le<input type="date" formControlName="start_to" /></label>
+    <label class="field">Explication
+      <select formControlName="has_explanation"><option value="">Indifférent</option><option value="true">Avec</option><option value="false">Sans</option></select>
+    </label>
+    <label class="field">Valeur constante
+      <select formControlName="flat_reading"><option value="">Indifférent</option><option value="true">Oui</option><option value="false">Non</option></select>
+    </label>
+  </div>
+
+  <div class="row actions">
+    <button type="submit" class="btn btn-primary">Appliquer</button>
+    <button type="button" class="btn" (click)="reset()">Réinitialiser</button>
+  </div>
+</form>

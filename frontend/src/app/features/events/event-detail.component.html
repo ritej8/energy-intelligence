@@ -1,0 +1,86 @@
+<div class="page stack">
+  <ng-container *ngIf="event$ | async as state">
+    <app-state-message [state]="state" (retry)="retry()"></app-state-message>
+
+    <ng-container *ngIf="state.status === 'loaded'">
+      <app-page-header [title]="'Événement #' + state.data.id" [subtitle]="'Bâtiment ' + state.data.building_id + ' · site ' + state.data.site_id + ' · ' + state.data.category">
+        <app-priority-badge [level]="state.data.priority"></app-priority-badge>
+        <a class="btn" [routerLink]="['/buildings', state.data.building_id]">Bâtiment {{ state.data.building_id }}</a>
+        <a class="btn" [routerLink]="['/incidents', state.data.incident_id]">Incident #{{ state.data.incident_id }}</a>
+        <a class="btn" routerLink="/events">← Liste</a>
+      </app-page-header>
+
+      <div class="grid grid-2">
+        <section class="card">
+          <div class="card-head"><h2>Résultat du moteur de décision (Phase 3)</h2></div>
+          <dl class="facts">
+            <dt>Priorité</dt>
+            <dd><app-priority-badge [level]="state.data.priority"></app-priority-badge> {{ state.data.priority_points }} points</dd>
+            <dt>Détail des points</dt>
+            <dd>{{ state.data.priority_reasons }}</dd>
+            <dt>Score max / moyen</dt>
+            <dd>{{ state.data.max_score | number: '1.2-3' }} / {{ state.data.mean_score | number: '1.2-3' }}</dd>
+            <dt>Forme</dt><dd>{{ state.data.cat_forme }}</dd>
+            <dt>Durée</dt><dd>{{ state.data.cat_duree }}</dd>
+            <dt>Portée</dt><dd>{{ state.data.cat_portee }}</dd>
+            <dt>Moment</dt><dd>{{ state.data.cat_moment }}</dd>
+            <dt>Valeur constante</dt><dd>{{ state.data.flat_reading ? 'oui' : 'non' }}</dd>
+          </dl>
+          <p class="small muted note">Ces valeurs sont calculées en Phase 3 et lues dans la base : l'interface ne les recalcule jamais.</p>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h2>Période et observation</h2></div>
+          <dl class="facts">
+            <dt>Début</dt><dd>{{ state.data.start | date: 'dd/MM/yyyy HH:mm' }}</dd>
+            <dt>Fin</dt><dd>{{ state.data.end | date: 'dd/MM/yyyy HH:mm' }}</dd>
+            <dt>Heure du pic</dt><dd>{{ state.data.peak_time | date: 'dd/MM/yyyy HH:mm' }}</dd>
+            <dt>Durée</dt><dd>{{ state.data.duration_hours | number: '1.0-1' }} h ({{ state.data.scored_hours }} mesurées, {{ state.data.missing_hours | number: '1.0-0' }} manquantes)</dd>
+            <dt>Relevé au pic</dt><dd>{{ state.data.peak_meter_reading | number: '1.0-3' }}</dd>
+            <dt>Niveau habituel (28 j)</dt><dd>{{ state.data.peak_mediane_ref | number: '1.0-3' }}</dd>
+            <dt>Attendu à l'heure du pic</dt>
+            <dd [class.na]="state.data.peak_expected_reading === null">{{ state.data.peak_expected_reading === null ? 'non disponible' : (state.data.peak_expected_reading | number: '1.0-3') }}</dd>
+            <dt>Ratio min / moyen / max</dt>
+            <dd [class.na]="state.data.ratio_min === null">{{ state.data.ratio_min === null ? 'non disponible' : ((state.data.ratio_min | number: '1.2-3') + ' / ' + (state.data.ratio_mean | number: '1.2-3') + ' / ' + (state.data.ratio_max | number: '1.2-3')) }}</dd>
+            <dt>Amplitude des relevés</dt><dd>{{ state.data.reading_range | number: '1.0-3' }}</dd>
+            <dt>Bâtiments touchés</dt><dd>{{ state.data.site_buildings_affected }} ({{ state.data.site_share_affected | percent: '1.0-0' }} des bâtiments d'entraînement du site)</dd>
+          </dl>
+          <p class="small muted note">Les relevés sont dans l'unité d'origine du compteur (aucune conversion).</p>
+        </section>
+      </div>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>Mesures avant, pendant et après l'événement</h2>
+            <p class="muted small">Heures mesurées uniquement : une heure sans mesure est un trou, jamais un zéro.</p>
+          </div>
+          <label class="field">Fenêtre
+            <select (change)="onHours($event)">
+              <option *ngFor="let h of hourChoices" [value]="h" [selected]="h === hours">± {{ h }} h</option>
+            </select>
+          </label>
+        </div>
+        <ng-container *ngIf="window$ | async as win">
+          <app-state-message [state]="win.state" loadingText="Chargement des mesures…" (retry)="retry()"></app-state-message>
+          <ng-container *ngIf="win.state.status === 'loaded' && win.chart">
+            <app-line-chart [labels]="win.chart.labels" [series]="win.chart.series" labelFormat="hour" yTitle="Relevé (unité d'origine du compteur)" y2Title="Score" [height]="320" ariaLabel="Mesures autour de l'événement"></app-line-chart>
+            <p class="small muted note">
+              Couverture : {{ win.state.data.coverage.measured_hours }} heures mesurées sur {{ win.state.data.coverage.expected_hours }} attendues
+              <span *ngIf="win.state.data.coverage.ratio !== null">({{ win.state.data.coverage.ratio | percent: '1.0-1' }})</span>.
+              <span *ngIf="win.state.data.gaps.length > 0">{{ win.state.data.gaps.length }} période(s) sans mesure dans cette fenêtre.</span>
+              <span *ngIf="win.state.data.points.length === 0">Aucune mesure dans cette fenêtre.</span>
+            </p>
+          </ng-container>
+        </ng-container>
+      </section>
+
+      <section class="card"><app-explanation-panel [eventId]="state.data.id"></app-explanation-panel></section>
+
+      <section class="card">
+        <div class="card-head"><h2>Preuve (Evidence Record)</h2></div>
+        <app-evidence-viewer [evidence]="state.data.evidence"></app-evidence-viewer>
+      </section>
+    </ng-container>
+  </ng-container>
+</div>

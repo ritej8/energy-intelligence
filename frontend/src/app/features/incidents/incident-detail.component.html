@@ -1,0 +1,57 @@
+<div class="page stack">
+  <ng-container *ngIf="incident$ | async as state">
+    <app-state-message [state]="state" (retry)="refresh$.next()"></app-state-message>
+
+    <ng-container *ngIf="state.status === 'loaded'">
+      <app-page-header [title]="'Incident #' + state.data.id" [subtitle]="'Site ' + state.data.site_id + ' · ' + (state.data.main_category ?? 'catégorie principale non disponible')">
+        <app-priority-badge [level]="state.data.priority"></app-priority-badge>
+        <a class="btn" routerLink="/incidents">← Liste</a>
+      </app-page-header>
+
+      <section class="card">
+        <div class="card-head"><h2>Résumé</h2></div>
+        <dl class="facts">
+          <dt>Début</dt><dd>{{ state.data.start | date: 'dd/MM/yyyy HH:mm' }}</dd>
+          <dt>Fin</dt><dd>{{ state.data.end | date: 'dd/MM/yyyy HH:mm' }}</dd>
+          <dt>Durée</dt><dd>{{ state.data.duration_hours | number: '1.0-1' }} h</dd>
+          <dt>Événements</dt><dd>{{ state.data.n_events }} ({{ state.data.total_event_hours | number: '1.0-1' }} h d'événements cumulées)</dd>
+          <dt>Bâtiments touchés</dt><dd>{{ state.data.n_buildings }}<span *ngIf="state.data.site_share_affected !== null"> — {{ state.data.site_share_affected | percent: '1.0-0' }} des bâtiments d'entraînement du site</span></dd>
+          <dt>Priorité</dt><dd><app-priority-badge [level]="state.data.priority"></app-priority-badge> {{ state.data.priority_points }} points (celle de l'événement le plus grave)</dd>
+          <dt>Score max</dt><dd>{{ state.data.max_score === null ? 'non disponible' : (state.data.max_score | number: '1.2-3') }}</dd>
+          <dt>Événement principal</dt>
+          <dd><a *ngIf="state.data.main_event_id !== null" [routerLink]="['/events', state.data.main_event_id]">#{{ state.data.main_event_id }}</a><span *ngIf="state.data.main_event_id === null" class="muted">non disponible</span></dd>
+        </dl>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Événements associés ({{ state.data.events.length }})</h2></div>
+        <app-events-table [events]="state.data.events"></app-events-table>
+      </section>
+
+      <section class="card" *ngIf="explanations$ | async as expl">
+        <div class="card-head">
+          <h2>Explications des événements</h2>
+          <span class="muted small" *ngIf="expl.status === 'loaded'">{{ expl.data.explained_events }} / {{ expl.data.total_events }} expliqué(s)</span>
+        </div>
+        <app-state-message [state]="expl" loadingText="Chargement des explications…" (retry)="refresh$.next()"></app-state-message>
+        <div class="table-wrap" *ngIf="expl.status === 'loaded'">
+          <table class="data">
+            <thead><tr><th>Événement</th><th>Bâtiment</th><th>Priorité</th><th>Statut</th><th>Résumé</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let item of expl.data.items">
+                <td><a [routerLink]="['/events', item.event_id]">#{{ item.event_id }}</a></td>
+                <td><a [routerLink]="['/buildings', item.building_id]">{{ item.building_id }}</a></td>
+                <td><app-priority-badge [level]="item.priority"></app-priority-badge></td>
+                <td><app-status-badge [status]="item.status"></app-status-badge></td>
+                <td class="small">
+                  <a *ngIf="item.explanation_id !== null" [routerLink]="['/explanations', item.explanation_id]">{{ item.summary ?? "Voir l'explication" }}</a>
+                  <span *ngIf="item.explanation_id === null" class="muted">Ouvrez l'événement pour en générer une.</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </ng-container>
+  </ng-container>
+</div>

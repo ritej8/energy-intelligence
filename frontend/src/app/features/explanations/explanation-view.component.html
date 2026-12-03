@@ -1,0 +1,89 @@
+<div class="expl">
+  <div class="meta small muted">
+    <app-status-badge [status]="explanation.status"></app-status-badge>
+    <span *ngIf="explanation.model">Modèle : {{ explanation.model }}</span>
+    <span *ngIf="explanation.prompt_version">Prompt : {{ explanation.prompt_version }}</span>
+    <span *ngIf="explanation.created_at">Générée le {{ explanation.created_at | date: 'dd/MM/yyyy HH:mm' }}</span>
+    <span *ngIf="explanation.latency_seconds !== null">{{ explanation.latency_seconds | number: '1.0-1' }} s</span>
+    <span *ngIf="explanation.total_tokens !== null">{{ explanation.total_tokens }} jetons</span>
+  </div>
+
+  <!-- Aucune explication enregistrée -->
+  <div *ngIf="explanation.status === 'not_generated'" class="notice">
+    Aucune explication n'a encore été générée pour cet événement. L'événement, sa priorité et sa preuve restent consultables.
+  </div>
+
+  <!-- Échec : le message vient de l'API (jamais le détail du fournisseur) -->
+  <div *ngIf="failed" class="notice notice-error" role="alert">
+    <strong>{{ explanation.status === 'provider_error' ? 'Le service de génération est indisponible.' : "La réponse du modèle n'a pas pu être validée." }}</strong>
+    <div class="small" *ngIf="explanation.error_message">{{ explanation.error_message }}</div>
+  </div>
+
+  <ng-container *ngIf="hasContent && explanation.content as content">
+    <p class="summary">{{ content.summary }}</p>
+
+    <h3>Faits observés</h3>
+    <ul>
+      <li *ngFor="let observation of content.observations">{{ observation }}</li>
+    </ul>
+
+    <div class="notice cannot">
+      <strong>Ce qui ne peut pas être conclu</strong>
+      <div>{{ content.cannot_conclude }}</div>
+    </div>
+
+    <h3>Vérifications proposées</h3>
+    <ol>
+      <li *ngFor="let check of content.checks">
+        <strong>{{ check.action }}</strong>
+        <div class="muted">{{ check.reason }}</div>
+      </li>
+    </ol>
+
+    <p class="small muted" *ngIf="content.reliability_note">{{ content.reliability_note }}</p>
+  </ng-container>
+
+  <!-- Alertes du validateur automatique -->
+  <div *ngIf="explanation.issues.length > 0" class="notice notice-warn" role="alert">
+    <strong>Alertes de vérification automatique ({{ explanation.issues.length }})</strong>
+    <ul class="issues">
+      <li *ngFor="let issue of explanation.issues"><span class="badge badge-warn">{{ issueLabel(issue) }}</span> <span class="small">{{ issue.detail }}</span></li>
+    </ul>
+  </div>
+
+  <!-- Sources documentaires (RAG) -->
+  <section class="sources" *ngIf="hasContent || explanation.sources.length > 0">
+    <h3>Sources documentaires</h3>
+
+    <div *ngIf="explanation.sources.length === 0" class="notice notice-info">
+      Aucune source documentaire n'a été utilisée pour cette explication.
+      <span class="small" *ngIf="explanation.retrieval_note">{{ explanation.retrieval_note }}</span>
+    </div>
+
+    <ul class="source-list" *ngIf="explanation.sources.length > 0">
+      <li *ngFor="let source of explanation.sources" class="source" [ngClass]="{ cited: source.cited }">
+        <div class="source-head">
+          <span class="label" [title]="source.cited ? 'Citée dans le texte' : 'Retrouvée mais non citée'">[{{ source.label }}]</span>
+          <strong>{{ source.title }}</strong>
+          <span class="muted small nowrap">p. PDF {{ source.page }}</span>
+          <span class="badge" [ngClass]="source.cited ? 'badge-ok' : 'badge-neutral'">{{ source.cited ? 'citée' : 'non citée' }}</span>
+          <span class="muted small" title="Similarité de la recherche : ce n'est pas une probabilité">similarité {{ source.score | number: '1.2-2' }}</span>
+        </div>
+        <a *ngIf="source.url" [href]="source.url" target="_blank" rel="noopener noreferrer" class="small">{{ source.url }}</a>
+        <details *ngIf="source.excerpt">
+          <summary class="small">Extrait du document (en anglais)</summary>
+          <blockquote class="small">{{ source.excerpt }}</blockquote>
+        </details>
+      </li>
+    </ul>
+    <p class="small muted">
+      Les numéros de page sont ceux du fichier PDF, pas ceux imprimés sur la page. Les passages apportent des connaissances
+      générales : ils ne décrivent pas ce bâtiment.
+    </p>
+  </section>
+
+  <p class="small muted facts">
+    Valeurs de l'événement (Phase 3, non modifiées par l'IA) : priorité <strong>{{ explanation.facts.priority }}</strong>
+    ({{ explanation.facts.priority_points }} pts), score max {{ explanation.facts.max_score | number: '1.2-2' }}.
+  </p>
+</div>

@@ -1,0 +1,32 @@
+<div class="page stack">
+  <app-page-header title="Événements" subtitle="Anomalies détectées sur un bâtiment (Phase 3). Priorité et score viennent du moteur de décision."></app-page-header>
+
+  <ng-container *ngIf="vm$ | async as vm">
+    <app-event-filters [query]="vm.query" (filtersChange)="onFilters($event)"></app-event-filters>
+
+    <section class="card">
+      <div class="card-head" *ngIf="vm.load.status === 'loaded'">
+        <h2>{{ vm.load.data.total | number }} événement(s)</h2>
+      </div>
+
+      <app-state-message [state]="vm.load" [empty]="isEmptyPage(vm.load)" emptyText="Aucun événement ne correspond à ces filtres." (retry)="retry()"></app-state-message>
+
+      <ng-container *ngIf="vm.load.status === 'loaded' && vm.load.data.items.length > 0">
+        <app-events-table
+          [events]="vm.load.data.items"
+          [sortable]="true"
+          [sortBy]="vm.query.sort_by"
+          [order]="vm.query.order"
+          (sortChange)="onSort($event)"
+        ></app-events-table>
+        <app-pagination
+          [page]="vm.query.page"
+          [pageSize]="vm.query.page_size"
+          [total]="vm.load.data.total"
+          (pageChange)="onPage($event)"
+          (pageSizeChange)="onPageSize($event)"
+        ></app-pagination>
+      </ng-container>
+    </section>
+  </ng-container>
+</div>

@@ -1,0 +1,105 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-energyguard}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-energyguard}
+      POSTGRES_DB: energyguard_app
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
+  db-prepare:
+    image: postgres:16
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-energyguard}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-energyguard}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        if psql --dbname=postgres --tuples-only --no-align --command="SELECT 1 FROM pg_database WHERE datname = 'energyguard_app'" | grep -q 1; then
+          echo "Application database already exists."
+        else
+          createdb --owner "$$PGUSER" energyguard_app
+        fi
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  migrate:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-energyguard}:${POSTGRES_PASSWORD:-energyguard}@db:5432/energyguard_app
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db-prepare:
+        condition: service_completed_successfully
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-energyguard}:${POSTGRES_PASSWORD:-energyguard}@db:5432/energyguard_app
+      CORS_ORIGINS: '["http://localhost:4200","http://127.0.0.1:4200"]'
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      LLM_ENABLED: ${LLM_ENABLED:-true}
+      RAG_ENABLED: ${RAG_ENABLED:-true}
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./data/chroma:/app/data/chroma
+      - ./data/phase3:/app/data/phase3:ro
+      - ./corpus/raw:/app/corpus/raw:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      db-prepare:
+        condition: service_completed_successfully
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import json,urllib.request; d=json.load(urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health',timeout=5)); raise SystemExit(0 if d['components']['database']['status']=='ok' else 1)"
+      interval: 30s
+      timeout: 30s
+      retries: 3
+      start_period: 45s
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: frontend
+      dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:4200:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "--quiet", "http://127.0.0.1/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+
+volumes:
+  pgdata:

@@ -1,8 +1,8 @@
 # Remplace chaque ligne par la version exacte affichee dans Colab (voir le guide), par exemple pandas==2.2.2
-numpy 2.1.3
-pandas 2.2.3
-scikit-learn 1.6.1
-pyarrow 23.0.1
+numpy==2.1.3
+pandas==2.2.3
+scikit-learn==1.6.1
+pyarrow==23.0.1
 pytest
 
 

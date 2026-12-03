@@ -1,0 +1,12 @@
+{
+  "store_path": "data/chroma",
+  "collection": "energyguard",
+  "sources_csv": "corpus/sources.csv",
+  "corpus_dir": "corpus",
+  "chunk_max_chars": 1200,
+  "chunk_overlap_chars": 150,
+  "chunk_min_chars": 150,
+  "k": 4,
+  "min_score": 0.3,
+  "max_context_chars": 6000
+}

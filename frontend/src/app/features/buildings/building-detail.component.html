@@ -1,0 +1,98 @@
+<div class="page stack">
+  <ng-container *ngIf="building$ | async as state">
+    <app-state-message [state]="state" (retry)="retry()"></app-state-message>
+
+    <ng-container *ngIf="state.status === 'loaded'">
+      <app-page-header [title]="'Bâtiment ' + state.data.building_id" [subtitle]="(state.data.primary_use ?? 'Usage non renseigné') + ' · site ' + (state.data.site_id ?? '—')">
+        <app-priority-badge [level]="state.data.max_priority"></app-priority-badge>
+        <a class="btn" routerLink="/buildings">← Liste</a>
+      </app-page-header>
+
+      <div class="grid grid-2">
+        <section class="card">
+          <div class="card-head"><h2>Fiche</h2></div>
+          <dl class="facts">
+            <dt>Usage</dt><dd>{{ state.data.primary_use ?? 'non renseigné' }}</dd>
+            <dt>Site</dt><dd>{{ state.data.site_id ?? 'non renseigné' }}</dd>
+            <dt>Surface</dt><dd>{{ state.data.square_feet === null ? 'non renseignée' : ((state.data.square_feet | number) + ' sq ft') }}</dd>
+            <dt>Année de construction</dt><dd>{{ state.data.year_built ?? 'non renseignée' }}</dd>
+            <dt>Étages</dt><dd>{{ state.data.floor_count ?? 'non renseigné' }}</dd>
+          </dl>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h2>Mesures et événements</h2></div>
+          <dl class="facts">
+            <dt>Première / dernière mesure</dt>
+            <dd>{{ state.data.readings_first ? (state.data.readings_first | date: 'dd/MM/yyyy HH:mm') : '—' }} → {{ state.data.readings_last ? (state.data.readings_last | date: 'dd/MM/yyyy HH:mm') : '—' }}</dd>
+            <dt>Heures mesurées</dt><dd>{{ state.data.readings_count | number }} sur {{ state.data.expected_hours | number }} attendues</dd>
+            <dt>Couverture</dt><dd>{{ state.data.coverage_ratio === null ? 'non disponible' : (state.data.coverage_ratio | percent: '1.0-1') }}</dd>
+            <dt>Événements</dt><dd>{{ state.data.n_events }} dont {{ state.data.n_high }} de priorité haute</dd>
+            <dt>Par priorité</dt>
+            <dd>
+              <span *ngFor="let level of ['haute', 'moyenne', 'faible']" class="inline">
+                <app-priority-badge [level]="$any(level)"></app-priority-badge> {{ state.data.events_by_priority[level] ?? 0 }}
+              </span>
+            </dd>
+          </dl>
+        </section>
+      </div>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>Consommation</h2>
+            <p class="muted small">Une heure sans mesure est un trou dans la courbe, jamais un zéro. Unité d'origine du compteur.</p>
+          </div>
+        </div>
+
+        <form class="row controls" [formGroup]="readingsForm" (ngSubmit)="applyReadings()">
+          <label class="field">Pas
+            <select formControlName="resolution"><option value="daily">Journalier (moyenne du jour)</option><option value="hourly">Horaire (choisir une période)</option></select>
+          </label>
+          <label class="field">Du<input type="date" formControlName="start" /></label>
+          <label class="field">Au<input type="date" formControlName="end" /></label>
+          <button type="submit" class="btn btn-primary">Afficher</button>
+          <button type="button" class="btn" (click)="resetReadings()">Toute la période</button>
+        </form>
+        <div class="notice notice-error small" *ngIf="readingsError" role="alert">{{ readingsError }}</div>
+
+        <ng-container *ngIf="readings$ | async as r">
+          <app-state-message [state]="r.state" loadingText="Chargement de la série…" (retry)="retry()"></app-state-message>
+          <ng-container *ngIf="r.state.status === 'loaded' && r.chart">
+            <app-line-chart [labels]="r.chart.labels" [series]="r.chart.series" [labelFormat]="r.chart.step === 'hourly' ? 'hour' : 'day'" yTitle="Relevé (unité d'origine)" [height]="320" ariaLabel="Consommation du bâtiment"></app-line-chart>
+            <p class="small muted">
+              {{ r.state.data.coverage.measured_hours | number }} heures mesurées sur {{ r.state.data.coverage.expected_hours | number }} attendues
+              <span *ngIf="r.state.data.coverage.ratio !== null">({{ r.state.data.coverage.ratio | percent: '1.0-1' }})</span>.
+            </p>
+
+            <details *ngIf="r.state.data.gaps.length > 0">
+              <summary class="small">{{ r.state.data.gaps.length }} période(s) sans mesure</summary>
+              <div class="table-wrap gaps">
+                <table class="data">
+                  <thead><tr><th>Du</th><th>Au</th><th class="num">Heures</th></tr></thead>
+                  <tbody>
+                    <tr *ngFor="let gap of r.state.data.gaps">
+                      <td>{{ gap.start | date: 'dd/MM/yyyy HH:mm' }}</td><td>{{ gap.end | date: 'dd/MM/yyyy HH:mm' }}</td><td class="num">{{ gap.hours }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          </ng-container>
+        </ng-container>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Événements du bâtiment</h2></div>
+        <ng-container *ngIf="events$ | async as ev">
+          <app-state-message [state]="ev" [empty]="ev.status === 'loaded' && ev.data.total === 0" emptyText="Aucun événement détecté sur ce bâtiment." (retry)="retry()"></app-state-message>
+          <ng-container *ngIf="ev.status === 'loaded' && ev.data.items.length > 0">
+            <app-events-table [events]="ev.data.items" [compact]="true" [hideBuilding]="true"></app-events-table>
+            <app-pagination [page]="ev.data.page" [pageSize]="eventsPageSize" [total]="ev.data.total" [pageSizes]="[10]" (pageChange)="eventsPage$.next($event)"></app-pagination>
+          </ng-container>
+        </ng-container>
+      </section>
+    </ng-container>
+  </ng-container>
+</div>

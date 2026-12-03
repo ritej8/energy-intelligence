@@ -1,0 +1,121 @@
+<div class="page stack">
+  <app-page-header title="Tableau de bord" subtitle="Vue d'ensemble de l'export actif de la Phase 3."></app-page-header>
+
+  <!-- Indicateurs -->
+  <ng-container *ngIf="overview$ | async as ov">
+    <app-state-message [state]="ov.state" (retry)="reload()"></app-state-message>
+    <ng-container *ngIf="ov.state.status === 'loaded'">
+      <div class="grid grid-kpi">
+        <app-stat-card *ngFor="let kpi of ov.kpis" [label]="kpi.label" [value]="kpi.value" [caption]="kpi.caption" [hint]="kpi.hint" [tone]="kpi.tone"></app-stat-card>
+      </div>
+      <p class="small muted period">
+        Période observée : {{ ov.state.data.period_start | date: 'dd/MM/yyyy' }} → {{ ov.state.data.period_end | date: 'dd/MM/yyyy' }}.
+        Passez la souris sur un indicateur pour lire sa définition (numérateur et dénominateur).
+      </p>
+    </ng-container>
+
+    <div class="grid grid-main-side">
+      <!-- Chronologie -->
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>Chronologie des événements</h2>
+            <p class="muted small">Nombre d'événements par intervalle, selon leur heure de début.</p>
+          </div>
+          <label class="field">Intervalle
+            <select (change)="onBucket($event)"><option *ngFor="let b of buckets" [value]="b.value" [selected]="b.value === bucket">{{ b.label }}</option></select>
+          </label>
+        </div>
+        <ng-container *ngIf="timeline$ | async as tl">
+          <app-state-message [state]="tl.state" loadingText="Chargement de la chronologie…" (retry)="reload()"></app-state-message>
+          <ng-container *ngIf="tl.state.status === 'loaded'">
+            <app-bar-chart [labels]="tl.labels" [series]="tl.series" [stacked]="true" labelFormat="day" [height]="280" ariaLabel="Événements par intervalle de temps"></app-bar-chart>
+            <p class="small muted note">
+              <span *ngIf="tl.partial > 0">{{ tl.partial }} intervalle(s) partiel(s) (début ou fin de la période observée). </span>
+              Les semaines commencent le lundi.
+            </p>
+            <details>
+              <summary class="small">Définitions (heures mesurées, intervalles partiels, relevés manquants)</summary>
+              <p class="small muted">{{ tl.state.data.definition }}</p>
+            </details>
+          </ng-container>
+        </ng-container>
+      </section>
+
+      <!-- Répartition par priorité -->
+      <section class="card">
+        <div class="card-head"><div><h2>Répartition par priorité</h2><p class="muted small">Priorités calculées en Phase 3.</p></div></div>
+        <ng-container *ngIf="ov.state.status === 'loaded'">
+          <app-bar-chart [labels]="priorities" [series]="ov.priorityChart" [horizontal]="true" [height]="170" ariaLabel="Événements par priorité"></app-bar-chart>
+          <table class="data compact-table">
+            <thead><tr><th>Priorité</th><th class="num">Événements</th><th class="num">Incidents</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let level of priorities">
+                <td><app-priority-badge [level]="level"></app-priority-badge></td>
+                <td class="num">{{ ov.state.data.events_by_priority[level] ?? 0 | number }}</td>
+                <td class="num">{{ ov.state.data.incidents_by_priority[level] ?? 0 | number }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </ng-container>
+      </section>
+    </div>
+  </ng-container>
+
+  <!-- Usages -->
+  <section class="card" *ngIf="byUse$ | async as bu">
+    <div class="card-head">
+      <div>
+        <h2>Répartition par usage de bâtiment</h2>
+        <p class="muted small">Événements par usage, puis indicateurs rapportés à la taille et aux heures mesurées.</p>
+      </div>
+    </div>
+    <app-state-message [state]="bu.state" loadingText="Chargement des usages…" (retry)="reload()"></app-state-message>
+    <ng-container *ngIf="bu.state.status === 'loaded'">
+      <div class="stack">
+        <app-bar-chart [labels]="bu.labels" [series]="bu.series" [stacked]="true" [horizontal]="true" [height]="40 + bu.labels.length * 34" ariaLabel="Événements par usage de bâtiment"></app-bar-chart>
+        <div class="table-wrap">
+          <table class="data">
+            <thead>
+              <tr>
+                <th>Usage</th><th class="num">Bâtiments</th><th class="num">Événements</th>
+                <th class="num" title="Événements / bâtiments de cet usage">Par bâtiment</th>
+                <th class="num" title="Événements pour 1000 heures-bâtiment mesurées">Pour 1000 h mesurées</th>
+                <th class="num" title="Moyenne des relevés horaires, unité d'origine du compteur">Relevé moyen</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let u of bu.state.data.items">
+                <td>{{ u.label }}</td>
+                <td class="num">{{ u.buildings }}</td>
+                <td class="num">{{ u.events }}</td>
+                <td class="num">{{ u.events_per_building === null ? '—' : (u.events_per_building | number: '1.0-1') }}</td>
+                <td class="num">{{ u.events_per_1000_measured_hours === null ? '—' : (u.events_per_1000_measured_hours | number: '1.0-2') }}</td>
+                <td class="num">{{ u.mean_hourly_reading === null ? '—' : (u.mean_hourly_reading | number: '1.0-1') }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <details>
+        <summary class="small">Définitions des indicateurs</summary>
+        <p class="small muted">{{ bu.state.data.definition }}</p>
+      </details>
+    </ng-container>
+  </section>
+
+  <!-- Événements récents et incidents importants -->
+  <div class="grid grid-main-side">
+    <section class="card" *ngIf="recentEvents$ | async as re">
+      <div class="card-head"><h2>Événements récents</h2><a routerLink="/events" [queryParams]="{ sort_by: 'start' }">Tous les événements →</a></div>
+      <app-state-message [state]="re" [empty]="re.status === 'loaded' && re.data.items.length === 0" (retry)="reload()"></app-state-message>
+      <app-events-table *ngIf="re.status === 'loaded' && re.data.items.length > 0" [events]="re.data.items" [compact]="true"></app-events-table>
+    </section>
+
+    <section class="card" *ngIf="incidents$ | async as inc">
+      <div class="card-head"><h2>Incidents importants</h2><a routerLink="/incidents">Tous les incidents →</a></div>
+      <app-state-message [state]="inc" [empty]="inc.status === 'loaded' && inc.data.items.length === 0" (retry)="reload()"></app-state-message>
+      <app-incidents-table *ngIf="inc.status === 'loaded' && inc.data.items.length > 0" [incidents]="inc.data.items"></app-incidents-table>
+    </section>
+  </div>
+</div>

@@ -1,0 +1,66 @@
+<div class="page stack">
+  <app-page-header title="Explications IA" subtitle="Explications déjà générées, avec leurs sources documentaires. Pour en générer une, ouvrez un événement."></app-page-header>
+
+  <ng-container *ngIf="vm$ | async as vm">
+    <form class="card" [formGroup]="form" (ngSubmit)="apply()">
+      <div class="row" style="align-items: flex-end">
+        <label class="field">Statut
+          <select formControlName="status">
+            <option value="">Tous</option>
+            <option *ngFor="let status of statuses" [value]="status">{{ statusLabels[status] }}</option>
+          </select>
+        </label>
+        <label class="field">Priorité de l'événement
+          <select formControlName="priority">
+            <option value="">Toutes</option>
+            <option *ngFor="let level of priorities" [value]="level">{{ level }}</option>
+          </select>
+        </label>
+        <label class="field">Langue
+          <select formControlName="language"><option value="">Toutes</option><option value="fr">Français</option><option value="en">English</option></select>
+        </label>
+        <label class="field">Événement n°<input type="number" min="1" formControlName="event_id" /></label>
+        <button type="submit" class="btn btn-primary">Appliquer</button>
+        <button type="button" class="btn" (click)="reset()">Réinitialiser</button>
+      </div>
+    </form>
+
+    <section class="card">
+      <app-state-message [state]="vm.load" [empty]="isEmptyPage(vm.load)" emptyText="Aucune explication enregistrée pour ces filtres. Ouvrez un événement pour en générer une." (retry)="retry()"></app-state-message>
+
+      <ng-container *ngIf="vm.load.status === 'loaded' && vm.load.data.items.length > 0">
+        <div class="table-wrap">
+          <table class="data">
+            <thead>
+              <tr>
+                <th>N°</th>
+                <th>Événement</th>
+                <th>Bâtiment</th>
+                <th app-sort-header label="Priorité" field="priority" [sortBy]="vm.query.sort_by" [order]="vm.query.order" (sortChange)="onSort($event)"></th>
+                <th>Statut</th>
+                <th>Résumé</th>
+                <th class="num" title="Sources citées / sources retrouvées">Sources</th>
+                <th class="num">Alertes</th>
+                <th app-sort-header label="Date" field="created_at" [sortBy]="vm.query.sort_by" [order]="vm.query.order" (sortChange)="onSort($event)"></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let item of vm.load.data.items; trackBy: trackById">
+                <td><a [routerLink]="['/explanations', item.explanation_id]">#{{ item.explanation_id }}</a></td>
+                <td><a [routerLink]="['/events', item.event_id]">#{{ item.event_id }}</a></td>
+                <td><a [routerLink]="['/buildings', item.building_id]">{{ item.building_id }}</a></td>
+                <td><app-priority-badge [level]="item.priority"></app-priority-badge></td>
+                <td><app-status-badge [status]="item.status"></app-status-badge></td>
+                <td class="summary-cell small">{{ item.summary ?? '—' }}</td>
+                <td class="num">{{ item.n_cited }} / {{ item.n_sources }}</td>
+                <td class="num">{{ item.n_issues }}</td>
+                <td class="nowrap">{{ item.created_at | date: 'dd/MM/yyyy HH:mm' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <app-pagination [page]="vm.query.page" [pageSize]="vm.query.page_size" [total]="vm.load.data.total" (pageChange)="onPage($event)" (pageSizeChange)="onPageSize($event)"></app-pagination>
+      </ng-container>
+    </section>
+  </ng-container>
+</div>

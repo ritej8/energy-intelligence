@@ -1,0 +1,15 @@
+{
+  "site_wide_drop": {
+    "v2_coupure_courant": "Building or campus-wide electrical power outage and its effect on metered energy data: simultaneous zero consumption readings across several buildings of the same site, loss of utility supply, distinguishing a real power outage from a data collection problem.",
+    "v3_donnees_manquantes": "Multiple meters reporting zero or missing data at the same time. How to diagnose whether a common-cause failure such as a power outage or a metering network failure is responsible, compared with an individual metering equipment fault, and how to verify with neighbouring meters."
+  },
+  "single_building_drop": {
+    "v2_compteur_deconnecte": "A single electricity meter suddenly stops reporting or shows zero consumption. Troubleshooting a disconnected advanced meter: check power to the meter, check network connectivity, power-cycle the meter, compare with neighbouring meters of the same site, verify the data in the energy information system."
+  },
+  "flat_reading": {
+    "v2_compteur_fige": "Electricity meter readings that do not change for hours: check whether the meter is powered and communicating, whether the energy information system repeats the last value, whether data validation flags constant values, and how to verify against the physical meter display."
+  },
+  "generic_deviation": {
+    "v2_profil_hebdo": "Using weekly interval-data profiles of whole-building electricity use to detect a change in the usual pattern, then investigating what changed: compare with previous weeks, check schedules and controls, review alarms."
+  }
+}

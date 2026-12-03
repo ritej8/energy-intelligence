@@ -1,0 +1,15 @@
+# API + PostgreSQL (tested with Python 3.12; pandas / numpy / pyarrow come from requirements.txt)
+fastapi==0.165.0
+uvicorn[standard]==0.54.0
+SQLAlchemy==2.1.9
+psycopg[binary]==3.3.9
+pydantic-settings==2.16.3
+alembic==1.20.1
+httpx==0.28.1            # used by FastAPI's TestClient
+
+# LLM (explanations). Pin the version you already have installed:  pip freeze | findstr google-genai
+google-genai
+# RAG: chromadb and pypdf are in requirements-rag.txt (pin them the same way)
+
+# Optional, development only: an embedded PostgreSQL so the tests run without Docker
+# pgserver==0.1.4

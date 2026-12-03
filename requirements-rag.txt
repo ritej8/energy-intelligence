@@ -1,0 +1,6 @@
+# Milestone 4.4 (RAG ingestion)
+chromadb
+pypdf
+
+# only for the tests
+reportlab

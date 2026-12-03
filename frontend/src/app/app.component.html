@@ -1,0 +1,40 @@
+<div class="layout" [ngClass]="{ 'menu-open': menuOpen }">
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">⚡</span>
+      <span>EnergyGuard</span>
+    </div>
+    <nav aria-label="Navigation principale">
+      <a *ngFor="let item of navItems" [routerLink]="item.path" routerLinkActive="active">{{ item.label }}</a>
+    </nav>
+    <div class="foot small">Détection d'anomalies de consommation électrique</div>
+  </aside>
+
+  <div class="content">
+    <header class="topbar">
+      <button type="button" class="burger" (click)="toggleMenu()" aria-label="Ouvrir le menu" [attr.aria-expanded]="menuOpen">☰</button>
+
+      <div class="run small" *ngIf="overview$ | async as overview">
+        <ng-container *ngIf="overview.status === 'loaded'">
+          <span class="muted">Export actif</span>
+          <strong>{{ overview.data.run.label }}</strong>
+          <span class="muted">importé le {{ overview.data.run.created_at | date: 'dd/MM/yyyy' }}</span>
+        </ng-container>
+        <ng-container *ngIf="overview.status === 'error'">
+          <span class="badge badge-error">{{ overview.error.code === 'no_active_run' ? 'Aucun export chargé' : 'API indisponible' }}</span>
+        </ng-container>
+      </div>
+
+      <div class="services small" *ngIf="health$ | async as health">
+        <ng-container *ngIf="health.status === 'loaded'">
+          <span class="service" title="Base de données PostgreSQL">Base <span class="badge" [ngClass]="statusClass(health.data.components['database'].status)">{{ statusText(health.data.components['database'].status) }}</span></span>
+          <span class="service" title="Génération d'explications (Gemini)">LLM <span class="badge" [ngClass]="statusClass(health.data.components['llm'].status)">{{ statusText(health.data.components['llm'].status) }}</span></span>
+          <span class="service" title="Sources documentaires (ChromaDB)">RAG <span class="badge" [ngClass]="statusClass(health.data.components['rag'].status)">{{ statusText(health.data.components['rag'].status) }}</span></span>
+        </ng-container>
+        <span *ngIf="health.status === 'error'" class="badge badge-error">API injoignable</span>
+      </div>
+    </header>
+
+    <main><router-outlet></router-outlet></main>
+  </div>
+</div>
