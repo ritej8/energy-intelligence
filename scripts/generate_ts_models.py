@@ -19,6 +19,15 @@ TARGET = ROOT / "frontend" / "src" / "app" / "core" / "models" / "api.models.ts"
 spec = app.openapi()
 schemas = spec["components"]["schemas"]
 SKIP = {"HTTPValidationError", "ValidationError"}
+REQUEST_MODELS = {
+    body["content"]["application/json"]["schema"]["$ref"].rsplit("/", 1)[-1]
+    for path in spec["paths"].values()
+    for operation in path.values()
+    if "requestBody" in operation
+    for body in [operation["requestBody"]]
+    if "application/json" in body.get("content", {})
+    and "$ref" in body["content"]["application/json"].get("schema", {})
+}
 
 
 def ts_name(name: str) -> str:
@@ -33,9 +42,10 @@ def ts_type(schema: dict) -> str:
         parts = [ts_type(s) for s in schema["anyOf"]]
         return " | ".join(dict.fromkeys(parts))
     if "enum" in schema:
-        return " | ".join(f"'{v}'" for v in schema["enum"])
+        return " | ".join(f"'{v}'" if isinstance(v, str) else str(v) for v in schema["enum"])
     if "const" in schema:
-        return f"'{schema['const']}'"
+        value = schema["const"]
+        return f"'{value}'" if isinstance(value, str) else str(value)
     kind = schema.get("type")
     if kind in ("integer", "number"):
         return "number"
@@ -65,11 +75,13 @@ for name, schema in sorted(schemas.items()):
     # FastAPI serialise TOUS les champs d'un modele de reponse, y compris ceux qui ont une valeur par defaut cote Python
     # (listes vides, null) : dans les reponses ils sont toujours presents, donc jamais optionnels en TypeScript.
     lines.append(f"export interface {name} {{")
+    required = set(schema.get("required", [])) if name in REQUEST_MODELS else set(schema.get("properties", {}))
     for field, sub in schema.get("properties", {}).items():
         doc = sub.get("description")
         if doc:
             lines.append(f"  /** {doc.strip()} */")
-        lines.append(f"  {field}: {ts_type(sub)};")
+        optional = "?" if field not in required else ""
+        lines.append(f"  {field}{optional}: {ts_type(sub)};")
     lines += ["}", ""]
 # Liste des champs de chaque interface : le test de contrat (frontend/src/app/contract) compare les reponses REELLES de l'API a ces listes.
 lines += ["/** Champs de chaque interface (pour le test de contrat contre l'API reelle). */", "export const MODEL_KEYS: Record<string, readonly string[]> = {"]

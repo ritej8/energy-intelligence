@@ -17,7 +17,8 @@ from sqlalchemy.exc import InterfaceError, OperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend.app.services.errors import (
-    LlmNotConfiguredError, NoActiveRunError, NotFoundError, UnprocessableError,
+    ConflictError, LlmNotConfiguredError, NoActiveRunError, NotFoundError, ReplayEngineUnavailableError,
+    UnprocessableError,
 )
 
 log = logging.getLogger("energyguard.api")
@@ -37,9 +38,10 @@ class ErrorResponse(BaseModel):
 
 # Documented on every route in /openapi.json, so a generated client knows them.
 ERROR_RESPONSES = {
-    404: {"model": ErrorResponse, "description": "The resource does not exist in the active export"},
+    404: {"model": ErrorResponse, "description": "The resource does not exist"},
     422: {"model": ErrorResponse, "description": "Invalid parameters (see `details`)"},
-    503: {"model": ErrorResponse, "description": "No data loaded, or the database / LLM is unavailable"},
+    503: {"model": ErrorResponse, "description": "A required service is unavailable"},
+    409: {"model": ErrorResponse, "description": "The operation conflicts with the resource's current state"},
 }
 
 
@@ -75,6 +77,14 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(UnprocessableError)
     async def unprocessable(_: Request, exc: UnprocessableError):
         return _response(422, "validation_error", str(exc), [ErrorDetail(field=exc.field, message=str(exc))])
+
+    @app.exception_handler(ConflictError)
+    async def conflict(_: Request, exc: ConflictError):
+        return _response(409, "simulation_state_conflict", str(exc))
+
+    @app.exception_handler(ReplayEngineUnavailableError)
+    async def replay_engine_unavailable(_: Request, __: ReplayEngineUnavailableError):
+        return _response(503, "replay_engine_unavailable", "The replay worker is unavailable.")
 
     @app.exception_handler(NoActiveRunError)
     async def no_run(_: Request, __: NoActiveRunError):

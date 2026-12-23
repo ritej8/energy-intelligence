@@ -17,6 +17,8 @@ def create_app(llm: LlmGateway | None = None, rag: RagGateway | None = None) -> 
     settings = get_settings()
     app = FastAPI(title="EnergyGuard API", version="0.2.0",
                   description="Anomalies, incidents and buildings produced by the EnergyGuard Phase 3 pipeline. "
+                              "Replay configurations and persisted outputs are isolated from historical tables; "
+                              "replay execution is unavailable until its engine is implemented. "
                               "Timestamps are local site time, without a time zone. Errors always have the shape "
                               "{code, message, details}.",
                   generate_unique_id_function=lambda route: route.name)      # operationId = function name

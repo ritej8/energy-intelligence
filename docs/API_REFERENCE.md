@@ -4,7 +4,14 @@ Generated from the application (`python scripts/api_reference.py`). Interactive 
 
 - Every error has the same body: `{"code": str, "message": str, "details": [{"field", "message", "type"}] | null}`.
 - Timestamps are local site time, **without a time zone**; a value sent with `Z` or an offset is refused (422).
-- Data endpoints read the **active pipeline run** only; with no active run they answer 503 `no_active_run`.
+- Phase 3 data endpoints read the **active pipeline run** and answer 503 `no_active_run` when none exists.
+- Replay endpoints select `source_run_id` explicitly and store outputs separately from historical tables.
+- Start/resume return 503 `replay_engine_unavailable` unless the worker holds its PostgreSQL advisory lock.
+- Pause/stop persist state transitions; an interrupted batch is discarded and resumes from the last committed timestamp.
+- Skipped measurements and invalid feature names are available from `GET /api/v1/simulations/{simulation_id}/skips`.
+- On completion, replay scores are grouped into events with the model threshold and source-run event gap; source-run category/priority rules are applied and overlapping events are grouped into site incidents.
+- Events or incidents touching a replay-period boundary are marked partial.
+- Simulation event categories are exposed on events; the current simulation incident schema has no category field.
 
 ## GET `/api/v1/buildings`
 
@@ -28,7 +35,7 @@ List Buildings
 - `page`: integer
 - `page_size`: integer
 
-Errors: 404, 422, 503
+Errors: 404, 409, 422, 503
 
 ## GET `/api/v1/buildings/{building_id}`
 
@@ -56,7 +63,7 @@ Building, its events by priority and the coverage of its series (measured / expe
 - `expected_hours`: integer
 - `coverage_ratio`: number or null
 
-Errors: 404, 422, 503
+Errors: 404, 409, 422, 503
 
 ## GET `/api/v1/buildings/{building_id}/events`
 
@@ -78,7 +85,7 @@ List Building Events
 - `page`: integer
 - `page_size`: integer
 
-Errors: 404, 422, 503
+Errors: 404, 409, 422, 503
 
 ## GET `/api/v1/buildings/{building_id}/readings`
 
@@ -100,7 +107,7 @@ Times are local site time, without a time zone.
 - `gaps`: Gap[]
 - `coverage`: Coverage
 
-Errors: 404, 422, 503
+Errors: 404, 409, 422, 503
 
 ## GET `/api/v1/events`
 
@@ -134,7 +141,7 @@ Events of the active export: filters, sorting and pagination. `total` counts eve
 - `page`: integer
 - `page_size`: integer
 
-Errors: 404, 422, 503
+Errors: 404, 409, 422, 503
 
 ## GET `/api/v1/events/{event_id}`
 
@@ -189,7 +196,7 @@ Event, its Phase 3 evidence record (whole) and its incident. Score and priority 
 - `incident`: IncidentSummary
 - `evidence`: object or null
 
-Errors: 404, 422, 503
+Errors: 404, 409, 422, 503
 
 ## GET `/api/v1/events/{event_id}/explanation`
 
@@ -221,7 +228,7 @@ The stored explanation, or status `not_generated`. Never calls the LLM.
 - `created_at`: datetime (local time, no time zone) or null (optional)
 - `facts`: ExplanationFacts
 
-Errors: 404, 422, 503
+Errors: 404, 409, 422, 503
 
 ## POST `/api/v1/events/{event_id}/explanation`
 
@@ -255,7 +262,7 @@ status (`provider_error`, `validation_error`), not an HTTP error. 503 only if no
 - `created_at`: datetime (local time, no time zone) or null (optional)
 - `facts`: ExplanationFacts
 
-Errors: 404, 422, 503
+Errors: 404, 409, 422, 503
 
 ## GET `/api/v1/events/{event_id}/window`
 
@@ -278,7 +285,7 @@ Measured hours before, during and after the event, with the gaps and the coverag
 - `gaps`: Gap[]
 - `coverage`: Coverage
 
-Errors: 404, 422, 503
+Errors: 404, 409, 422, 503
 
 ## GET `/api/v1/explanations`
 
@@ -305,7 +312,7 @@ Read-only: it works even when the LLM and the RAG are down. Events without an ex
 - `page`: integer
 - `page_size`: integer
 
-Errors: 404, 422, 503
+Errors: 404, 409, 422, 503
 
 ## GET `/api/v1/explanations/{explanation_id}`
 
@@ -336,7 +343,7 @@ One stored explanation with its content, issues and sources (`cited` tells which
 - `created_at`: datetime (local time, no time zone) or null (optional)
 - `facts`: ExplanationFacts
 
-Errors: 404, 422, 503
+Errors: 404, 409, 422, 503
 
 ## GET `/api/v1/health`
 
@@ -348,7 +355,6 @@ The LLM is not called here (no cost, no quota): only its configuration is checke
 - `status`: "ok" / "degraded"
 - `components`: dict[str, ComponentStatus]
 
-Errors:
 ## GET `/api/v1/incidents`
 
 Incidents (events of one site that overlap in time): one alert for a power cut touching several buildings.
@@ -372,7 +378,7 @@ Incidents (events of one site that overlap in time): one alert for a power cut t
 - `page`: integer
 - `page_size`: integer
 
-Errors: 404, 422, 503
+Errors: 404, 409, 422, 503
 
 ## GET `/api/v1/incidents/{incident_id}`
 
@@ -401,7 +407,7 @@ Get Incident
 - `priority_points`: integer
 - `events`: EventSummary[]
 
-Errors: 404, 422, 503
+Errors: 404, 409, 422, 503
 
 ## GET `/api/v1/incidents/{incident_id}/explanations`
 
@@ -420,7 +426,7 @@ Every event of the incident with its explanation status; events without one have
 - `explained_events`: integer
 - `items`: ExplanationSummary[]
 
-Errors: 404, 422, 503
+Errors: 404, 409, 422, 503
 
 ## GET `/api/v1/overview`
 
@@ -438,7 +444,7 @@ Counts and ratios of the active export; each ratio gives its numerator, denomina
 - `period_end`: datetime (local time, no time zone) or null
 - `readings`: object or null
 
-Errors: 404, 422, 503
+Errors: 404, 409, 422, 503
 
 ## GET `/api/v1/overview/by-use`
 
@@ -455,7 +461,7 @@ Events, buildings and measured hours per building usage. See `definition` in the
 - `total_buildings`: integer
 - `items`: UseBreakdown[]
 
-Errors: 404, 422, 503
+Errors: 404, 409, 422, 503
 
 ## GET `/api/v1/overview/timeline`
 
@@ -480,7 +486,7 @@ buckets can be compared fairly. See `definition` in the response.
 - `total_events`: integer
 - `buckets`: TimelineBucket[]
 
-Errors: 404, 422, 503
+Errors: 404, 409, 422, 503
 
 ## GET `/api/v1/rules`
 
@@ -491,4 +497,363 @@ Detector settings and the priority / category rules of the active export.
 - `run`: RunInfo
 - `rules`: object or null
 
-Errors: 404, 422, 503
+Errors: 404, 409, 422, 503
+
+## POST `/api/v1/simulations`
+
+Create an isolated replay configuration; period bounds must align to whole hours.
+
+**Request body** → `SimulationCreate`
+
+- `source_run_id`: integer
+- `period_start`: datetime (local time, no time zone)
+- `period_end`: datetime (local time, no time zone)
+- `building_ids`: integer[]
+- `speed`: 1 / 5 / 10 / 60 (optional)
+
+**201** → `SimulationOut`
+
+- `id`: integer
+- `source_run_id`: integer
+- `period_start`: datetime (local time, no time zone)
+- `period_end`: datetime (local time, no time zone)
+- `building_ids`: integer[]
+- `speed`: 1 / 5 / 10 / 60
+- `state`: "idle" / "running" / "paused" / "completed" / "failed" / "stopped"
+- `last_processed_ts`: datetime (local time, no time zone) or null
+- `total_measurements`: integer
+- `processed_measurements`: integer
+- `scored_measurements`: integer
+- `skipped_measurements`: integer
+- `anomaly_count`: integer
+- `incident_count`: integer
+- `progress_percent`: number
+- `created_at`: datetime (local time, no time zone)
+- `started_at`: datetime (local time, no time zone) or null
+- `finished_at`: datetime (local time, no time zone) or null
+- `error_code`: string or null
+- `error_message`: string or null
+
+Errors: 404, 409, 422, 503
+
+## GET `/api/v1/simulations`
+
+List replay runs, newest first.
+
+| parameter | in | type | default | constraints |
+|---|---|---|---|---|
+| `page` | query | integer | 1 | >= 1 |
+| `page_size` | query | integer | 50 | >= 1, <= 200 |
+
+**200** → `Page_SimulationOut_`
+
+- `items`: SimulationOut[]
+- `total`: integer
+- `page`: integer
+- `page_size`: integer
+
+Errors: 404, 409, 422, 503
+
+## GET `/api/v1/simulations/{simulation_id}`
+
+Current configuration, state and progress for one replay.
+
+| parameter | in | type | default | constraints |
+|---|---|---|---|---|
+| `simulation_id` | path | integer | required | >= 1 |
+
+**200** → `SimulationOut`
+
+- `id`: integer
+- `source_run_id`: integer
+- `period_start`: datetime (local time, no time zone)
+- `period_end`: datetime (local time, no time zone)
+- `building_ids`: integer[]
+- `speed`: 1 / 5 / 10 / 60
+- `state`: "idle" / "running" / "paused" / "completed" / "failed" / "stopped"
+- `last_processed_ts`: datetime (local time, no time zone) or null
+- `total_measurements`: integer
+- `processed_measurements`: integer
+- `scored_measurements`: integer
+- `skipped_measurements`: integer
+- `anomaly_count`: integer
+- `incident_count`: integer
+- `progress_percent`: number
+- `created_at`: datetime (local time, no time zone)
+- `started_at`: datetime (local time, no time zone) or null
+- `finished_at`: datetime (local time, no time zone) or null
+- `error_code`: string or null
+- `error_message`: string or null
+
+Errors: 404, 409, 422, 503
+
+## GET `/api/v1/simulations/{simulation_id}/events`
+
+List persisted simulated events with filters, sorting and pagination.
+
+| parameter | in | type | default | constraints |
+|---|---|---|---|---|
+| `simulation_id` | path | integer | required | >= 1 |
+| `start_from` | query | datetime (local time, no time zone) or null | - |  |
+| `start_to` | query | datetime (local time, no time zone) or null | - |  |
+| `page` | query | integer | 1 | >= 1 |
+| `page_size` | query | integer | 50 | >= 1, <= 200 |
+| `priority` | query | "faible" / "moyenne" / "haute"[] or null | - |  |
+| `building_id` | query | integer or null | - |  |
+| `site_id` | query | integer or null | - |  |
+| `incident_id` | query | integer or null | - |  |
+| `category` | query | string or null | - |  |
+| `min_score` | query | number or null | - |  |
+| `is_partial` | query | boolean or null | - |  |
+| `sort_by` | query | "priority" / "start" / "max_score" / "duration_hours" | start |  |
+| `order` | query | "asc" / "desc" | asc |  |
+
+**200** → `Page_SimulationEventOut_`
+
+- `items`: SimulationEventOut[]
+- `total`: integer
+- `page`: integer
+- `page_size`: integer
+
+Errors: 404, 409, 422, 503
+
+## GET `/api/v1/simulations/{simulation_id}/incidents`
+
+List persisted site incidents for one replay with filters, sorting and pagination.
+
+| parameter | in | type | default | constraints |
+|---|---|---|---|---|
+| `simulation_id` | path | integer | required | >= 1 |
+| `start_from` | query | datetime (local time, no time zone) or null | - |  |
+| `start_to` | query | datetime (local time, no time zone) or null | - |  |
+| `page` | query | integer | 1 | >= 1 |
+| `page_size` | query | integer | 50 | >= 1, <= 200 |
+| `priority` | query | "faible" / "moyenne" / "haute"[] or null | - |  |
+| `site_id` | query | integer or null | - |  |
+| `min_buildings` | query | integer or null | - |  |
+| `min_score` | query | number or null | - |  |
+| `is_partial` | query | boolean or null | - |  |
+| `sort_by` | query | "priority" / "start" / "n_buildings" / "duration_hours" | priority |  |
+| `order` | query | "asc" / "desc" | desc |  |
+
+**200** → `Page_SimulationIncidentOut_`
+
+- `items`: SimulationIncidentOut[]
+- `total`: integer
+- `page`: integer
+- `page_size`: integer
+
+Errors: 404, 409, 422, 503
+
+## POST `/api/v1/simulations/{simulation_id}/pause`
+
+Pause a running replay at the next committed batch boundary.
+
+| parameter | in | type | default | constraints |
+|---|---|---|---|---|
+| `simulation_id` | path | integer | required | >= 1 |
+
+**200** → `SimulationOut`
+
+- `id`: integer
+- `source_run_id`: integer
+- `period_start`: datetime (local time, no time zone)
+- `period_end`: datetime (local time, no time zone)
+- `building_ids`: integer[]
+- `speed`: 1 / 5 / 10 / 60
+- `state`: "idle" / "running" / "paused" / "completed" / "failed" / "stopped"
+- `last_processed_ts`: datetime (local time, no time zone) or null
+- `total_measurements`: integer
+- `processed_measurements`: integer
+- `scored_measurements`: integer
+- `skipped_measurements`: integer
+- `anomaly_count`: integer
+- `incident_count`: integer
+- `progress_percent`: number
+- `created_at`: datetime (local time, no time zone)
+- `started_at`: datetime (local time, no time zone) or null
+- `finished_at`: datetime (local time, no time zone) or null
+- `error_code`: string or null
+- `error_message`: string or null
+
+Errors: 404, 409, 422, 503
+
+## GET `/api/v1/simulations/{simulation_id}/results`
+
+Read counters and persisted result counts without invoking inference.
+
+| parameter | in | type | default | constraints |
+|---|---|---|---|---|
+| `simulation_id` | path | integer | required | >= 1 |
+
+**200** → `SimulationResults`
+
+- `simulation_run_id`: integer
+- `state`: "idle" / "running" / "paused" / "completed" / "failed" / "stopped"
+- `total_measurements`: integer
+- `processed_measurements`: integer
+- `scored_measurements`: integer
+- `skipped_measurements`: integer
+- `anomaly_count`: integer
+- `incident_count`: integer
+- `scores_count`: integer
+- `events_count`: integer
+- `incidents_count`: integer
+- `progress_percent`: number
+
+Errors: 404, 409, 422, 503
+
+## POST `/api/v1/simulations/{simulation_id}/resume`
+
+Resume a paused replay only when the replay worker is running.
+
+| parameter | in | type | default | constraints |
+|---|---|---|---|---|
+| `simulation_id` | path | integer | required | >= 1 |
+
+**200** → `SimulationOut`
+
+- `id`: integer
+- `source_run_id`: integer
+- `period_start`: datetime (local time, no time zone)
+- `period_end`: datetime (local time, no time zone)
+- `building_ids`: integer[]
+- `speed`: 1 / 5 / 10 / 60
+- `state`: "idle" / "running" / "paused" / "completed" / "failed" / "stopped"
+- `last_processed_ts`: datetime (local time, no time zone) or null
+- `total_measurements`: integer
+- `processed_measurements`: integer
+- `scored_measurements`: integer
+- `skipped_measurements`: integer
+- `anomaly_count`: integer
+- `incident_count`: integer
+- `progress_percent`: number
+- `created_at`: datetime (local time, no time zone)
+- `started_at`: datetime (local time, no time zone) or null
+- `finished_at`: datetime (local time, no time zone) or null
+- `error_code`: string or null
+- `error_message`: string or null
+
+Errors: 404, 409, 422, 503
+
+## GET `/api/v1/simulations/{simulation_id}/skips`
+
+List measured hours skipped because one or more inference features were invalid.
+
+| parameter | in | type | default | constraints |
+|---|---|---|---|---|
+| `simulation_id` | path | integer | required | >= 1 |
+| `page` | query | integer | 1 | >= 1 |
+| `page_size` | query | integer | 50 | >= 1, <= 200 |
+
+**200** → `Page_SimulationSkipOut_`
+
+- `items`: SimulationSkipOut[]
+- `total`: integer
+- `page`: integer
+- `page_size`: integer
+
+Errors: 404, 409, 422, 503
+
+## POST `/api/v1/simulations/{simulation_id}/speed`
+
+Set replay speed while the run is idle or paused.
+
+| parameter | in | type | default | constraints |
+|---|---|---|---|---|
+| `simulation_id` | path | integer | required | >= 1 |
+
+**Request body** → `SimulationSpeedUpdate`
+
+- `speed`: 1 / 5 / 10 / 60
+
+**200** → `SimulationOut`
+
+- `id`: integer
+- `source_run_id`: integer
+- `period_start`: datetime (local time, no time zone)
+- `period_end`: datetime (local time, no time zone)
+- `building_ids`: integer[]
+- `speed`: 1 / 5 / 10 / 60
+- `state`: "idle" / "running" / "paused" / "completed" / "failed" / "stopped"
+- `last_processed_ts`: datetime (local time, no time zone) or null
+- `total_measurements`: integer
+- `processed_measurements`: integer
+- `scored_measurements`: integer
+- `skipped_measurements`: integer
+- `anomaly_count`: integer
+- `incident_count`: integer
+- `progress_percent`: number
+- `created_at`: datetime (local time, no time zone)
+- `started_at`: datetime (local time, no time zone) or null
+- `finished_at`: datetime (local time, no time zone) or null
+- `error_code`: string or null
+- `error_message`: string or null
+
+Errors: 404, 409, 422, 503
+
+## POST `/api/v1/simulations/{simulation_id}/start`
+
+Start a replay only when the replay worker is running.
+
+| parameter | in | type | default | constraints |
+|---|---|---|---|---|
+| `simulation_id` | path | integer | required | >= 1 |
+
+**200** → `SimulationOut`
+
+- `id`: integer
+- `source_run_id`: integer
+- `period_start`: datetime (local time, no time zone)
+- `period_end`: datetime (local time, no time zone)
+- `building_ids`: integer[]
+- `speed`: 1 / 5 / 10 / 60
+- `state`: "idle" / "running" / "paused" / "completed" / "failed" / "stopped"
+- `last_processed_ts`: datetime (local time, no time zone) or null
+- `total_measurements`: integer
+- `processed_measurements`: integer
+- `scored_measurements`: integer
+- `skipped_measurements`: integer
+- `anomaly_count`: integer
+- `incident_count`: integer
+- `progress_percent`: number
+- `created_at`: datetime (local time, no time zone)
+- `started_at`: datetime (local time, no time zone) or null
+- `finished_at`: datetime (local time, no time zone) or null
+- `error_code`: string or null
+- `error_message`: string or null
+
+Errors: 404, 409, 422, 503
+
+## POST `/api/v1/simulations/{simulation_id}/stop`
+
+Stop a replay; an active worker discards its uncommitted batch.
+
+| parameter | in | type | default | constraints |
+|---|---|---|---|---|
+| `simulation_id` | path | integer | required | >= 1 |
+
+**200** → `SimulationOut`
+
+- `id`: integer
+- `source_run_id`: integer
+- `period_start`: datetime (local time, no time zone)
+- `period_end`: datetime (local time, no time zone)
+- `building_ids`: integer[]
+- `speed`: 1 / 5 / 10 / 60
+- `state`: "idle" / "running" / "paused" / "completed" / "failed" / "stopped"
+- `last_processed_ts`: datetime (local time, no time zone) or null
+- `total_measurements`: integer
+- `processed_measurements`: integer
+- `scored_measurements`: integer
+- `skipped_measurements`: integer
+- `anomaly_count`: integer
+- `incident_count`: integer
+- `progress_percent`: number
+- `created_at`: datetime (local time, no time zone)
+- `started_at`: datetime (local time, no time zone) or null
+- `finished_at`: datetime (local time, no time zone) or null
+- `error_code`: string or null
+- `error_message`: string or null
+
+Errors: 404, 409, 422, 503

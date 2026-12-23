@@ -12,6 +12,11 @@ export const routes: Routes = [
     loadComponent: () => import('./features/dashboard/dashboard.component').then((m) => m.DashboardComponent),
   },
   {
+    path: 'simulations',
+    title: 'Replay historique · EnergyGuard',
+    loadComponent: () => import('./features/simulations/simulations.component').then((m) => m.SimulationsComponent),
+  },
+  {
     path: 'events',
     title: 'Événements · EnergyGuard',
     loadComponent: () => import('./features/events/events-list.component').then((m) => m.EventsListComponent),

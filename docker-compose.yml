@@ -49,6 +49,22 @@ services:
         condition: service_completed_successfully
     restart: "no"
 
+  replay-worker:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    command: ["python", "-m", "backend.app.services.replay_worker"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-energyguard}:${POSTGRES_PASSWORD:-energyguard}@db:5432/energyguard_app
+    depends_on:
+      db:
+        condition: service_healthy
+      db-prepare:
+        condition: service_completed_successfully
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
   api:
     build:
       context: .

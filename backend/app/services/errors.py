@@ -16,3 +16,11 @@ class UnprocessableError(Exception):
     def __init__(self, message: str, field: str | None = None):
         super().__init__(message)
         self.field = field
+
+
+class ConflictError(Exception):
+    """The requested state transition is not valid for the resource."""
+
+
+class ReplayEngineUnavailableError(Exception):
+    """The replay worker required for this operation is unavailable."""

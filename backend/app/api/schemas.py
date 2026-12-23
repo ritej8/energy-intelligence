@@ -3,10 +3,13 @@
 from datetime import datetime
 from typing import Any, Generic, Literal, TypeVar
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt, field_validator, model_validator
 
 T = TypeVar("T")
 Priority = Literal["faible", "moyenne", "haute"]
+SimulationState = Literal["idle", "running", "paused", "completed", "failed", "stopped"]
+SimulationSpeed = Literal[1, 5, 10, 60]
+NO_TZ = "must be a local time without a time zone (no 'Z' or UTC offset)"
 
 
 class ORMModel(BaseModel):
@@ -18,6 +21,128 @@ class Page(BaseModel, Generic[T]):
     total: int
     page: int
     page_size: int
+
+
+class SimulationCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source_run_id: PositiveInt
+    period_start: datetime
+    period_end: datetime
+    building_ids: list[PositiveInt] = Field(min_length=1)
+    speed: SimulationSpeed = 1
+
+    @field_validator("period_start", "period_end")
+    @classmethod
+    def require_local_time(cls, value: datetime) -> datetime:
+        if value.tzinfo is not None:
+            raise ValueError(NO_TZ)
+        if value.minute or value.second or value.microsecond:
+            raise ValueError("period bounds must be aligned to whole hours")
+        return value
+
+    @field_validator("building_ids")
+    @classmethod
+    def require_unique_buildings(cls, value: list[int]) -> list[int]:
+        if len(value) != len(set(value)):
+            raise ValueError("building_ids must not contain duplicates")
+        return value
+
+    @model_validator(mode="after")
+    def require_ordered_period(self):
+        if self.period_start > self.period_end:
+            raise ValueError("period_start must not be after period_end")
+        return self
+
+
+class SimulationSpeedUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    speed: SimulationSpeed
+
+
+class SimulationOut(BaseModel):
+    id: int
+    source_run_id: int
+    period_start: datetime
+    period_end: datetime
+    building_ids: list[int]
+    speed: SimulationSpeed
+    state: SimulationState
+    last_processed_ts: datetime | None
+    total_measurements: int
+    processed_measurements: int
+    scored_measurements: int
+    skipped_measurements: int
+    anomaly_count: int
+    incident_count: int
+    progress_percent: float
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+    error_code: str | None
+    error_message: str | None
+
+
+class SimulationResults(BaseModel):
+    simulation_run_id: int
+    state: SimulationState
+    total_measurements: int
+    processed_measurements: int
+    scored_measurements: int
+    skipped_measurements: int
+    anomaly_count: int
+    incident_count: int
+    scores_count: int
+    events_count: int
+    incidents_count: int
+    progress_percent: float
+
+
+class SimulationSkipOut(BaseModel):
+    simulation_run_id: int
+    building_id: int
+    ts: datetime
+    invalid_features: list[str]
+
+
+class SimulationEventOut(ORMModel):
+    id: int
+    incident_id: int | None
+    building_id: int
+    site_id: int
+    period_start: datetime
+    period_end: datetime
+    peak_time: datetime
+    duration_hours: float
+    scored_hours: int
+    missing_hours: float
+    anomalous_hours: int
+    seed_hours: int
+    max_score: float
+    mean_score: float
+    ratio_min: float | None
+    ratio_mean: float | None
+    ratio_max: float | None
+    category: str
+    priority_points: int
+    priority: Priority
+    is_partial: bool
+
+
+class SimulationIncidentOut(ORMModel):
+    id: int
+    site_id: int
+    period_start: datetime
+    period_end: datetime
+    duration_hours: float
+    n_events: int
+    n_buildings: int
+    total_event_hours: float
+    max_score: float | None
+    priority_points: int
+    priority: Priority
+    is_partial: bool
 
 
 class IncidentSummary(ORMModel):

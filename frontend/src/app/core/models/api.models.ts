@@ -337,6 +337,102 @@ export interface RunInfo {
   evidence_schema_version: string | null;
 }
 
+export interface SimulationCreate {
+  source_run_id: number;
+  period_start: string;
+  period_end: string;
+  building_ids: number[];
+  speed?: 1 | 5 | 10 | 60;
+}
+
+export interface SimulationEventOut {
+  id: number;
+  incident_id: number | null;
+  building_id: number;
+  site_id: number;
+  period_start: string;
+  period_end: string;
+  peak_time: string;
+  duration_hours: number;
+  scored_hours: number;
+  missing_hours: number;
+  anomalous_hours: number;
+  seed_hours: number;
+  max_score: number;
+  mean_score: number;
+  ratio_min: number | null;
+  ratio_mean: number | null;
+  ratio_max: number | null;
+  category: string;
+  priority_points: number;
+  priority: 'faible' | 'moyenne' | 'haute';
+  is_partial: boolean;
+}
+
+export interface SimulationIncidentOut {
+  id: number;
+  site_id: number;
+  period_start: string;
+  period_end: string;
+  duration_hours: number;
+  n_events: number;
+  n_buildings: number;
+  total_event_hours: number;
+  max_score: number | null;
+  priority_points: number;
+  priority: 'faible' | 'moyenne' | 'haute';
+  is_partial: boolean;
+}
+
+export interface SimulationOut {
+  id: number;
+  source_run_id: number;
+  period_start: string;
+  period_end: string;
+  building_ids: number[];
+  speed: 1 | 5 | 10 | 60;
+  state: 'idle' | 'running' | 'paused' | 'completed' | 'failed' | 'stopped';
+  last_processed_ts: string | null;
+  total_measurements: number;
+  processed_measurements: number;
+  scored_measurements: number;
+  skipped_measurements: number;
+  anomaly_count: number;
+  incident_count: number;
+  progress_percent: number;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  error_code: string | null;
+  error_message: string | null;
+}
+
+export interface SimulationResults {
+  simulation_run_id: number;
+  state: 'idle' | 'running' | 'paused' | 'completed' | 'failed' | 'stopped';
+  total_measurements: number;
+  processed_measurements: number;
+  scored_measurements: number;
+  skipped_measurements: number;
+  anomaly_count: number;
+  incident_count: number;
+  scores_count: number;
+  events_count: number;
+  incidents_count: number;
+  progress_percent: number;
+}
+
+export interface SimulationSkipOut {
+  simulation_run_id: number;
+  building_id: number;
+  ts: string;
+  invalid_features: string[];
+}
+
+export interface SimulationSpeedUpdate {
+  speed: 1 | 5 | 10 | 60;
+}
+
 export interface Timeline {
   bucket: 'day' | 'week' | 'month';
   definition: string;
@@ -403,6 +499,13 @@ export const MODEL_KEYS: Record<string, readonly string[]> = {
   ReadingsResponse: ["building_id", "resolution", "points", "gaps", "coverage"],
   RulesResponse: ["run", "rules"],
   RunInfo: ["id", "label", "created_at", "model", "threshold", "continue_threshold", "max_gap_hours", "evidence_schema_version"],
+  SimulationCreate: ["source_run_id", "period_start", "period_end", "building_ids", "speed"],
+  SimulationEventOut: ["id", "incident_id", "building_id", "site_id", "period_start", "period_end", "peak_time", "duration_hours", "scored_hours", "missing_hours", "anomalous_hours", "seed_hours", "max_score", "mean_score", "ratio_min", "ratio_mean", "ratio_max", "category", "priority_points", "priority", "is_partial"],
+  SimulationIncidentOut: ["id", "site_id", "period_start", "period_end", "duration_hours", "n_events", "n_buildings", "total_event_hours", "max_score", "priority_points", "priority", "is_partial"],
+  SimulationOut: ["id", "source_run_id", "period_start", "period_end", "building_ids", "speed", "state", "last_processed_ts", "total_measurements", "processed_measurements", "scored_measurements", "skipped_measurements", "anomaly_count", "incident_count", "progress_percent", "created_at", "started_at", "finished_at", "error_code", "error_message"],
+  SimulationResults: ["simulation_run_id", "state", "total_measurements", "processed_measurements", "scored_measurements", "skipped_measurements", "anomaly_count", "incident_count", "scores_count", "events_count", "incidents_count", "progress_percent"],
+  SimulationSkipOut: ["simulation_run_id", "building_id", "ts", "invalid_features"],
+  SimulationSpeedUpdate: ["speed"],
   Timeline: ["bucket", "definition", "window_start", "window_end", "total_events", "buckets"],
   TimelineBucket: ["bucket_start", "bucket_end", "hours_in_bucket", "hours_in_window", "partial", "measured_hours", "events_total", "events_by_priority", "events_per_1000_measured_hours"],
   UseBreakdown: ["primary_use", "label", "buildings", "buildings_with_events", "events", "events_by_priority", "share_of_events", "events_per_building", "measured_hours", "events_per_1000_measured_hours", "mean_hourly_reading"],

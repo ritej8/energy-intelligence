@@ -9,7 +9,7 @@ time zone` everywhere, on purpose.
 from datetime import datetime
 
 from sqlalchemy import (
-    Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, String, Text,
+    Boolean, CheckConstraint, DateTime, Float, ForeignKey, ForeignKeyConstraint, Index, Integer, String, Text,
     UniqueConstraint, exists, func, select, text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -45,6 +45,167 @@ class PipelineRun(Base):
     __table_args__ = (
         # at most one active run
         Index("uq_pipeline_runs_single_active", "is_active", unique=True, postgresql_where=text("is_active")),
+    )
+
+
+class SimulationRun(Base):
+    """One isolated replay of a historical pipeline run."""
+
+    __tablename__ = "simulation_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source_run_id: Mapped[int] = mapped_column(
+        ForeignKey("pipeline_runs.id", ondelete="RESTRICT"), nullable=False)
+    period_start: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    period_end: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    speed: Mapped[int] = mapped_column(Integer, default=1, server_default=text("1"), nullable=False)
+    state: Mapped[str] = mapped_column(String(20), default="idle", server_default=text("'idle'"), nullable=False)
+    last_processed_ts: Mapped[datetime | None] = mapped_column(DateTime(timezone=False))
+    total_measurements: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"), nullable=False)
+    processed_measurements: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"), nullable=False)
+    scored_measurements: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"), nullable=False)
+    skipped_measurements: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"), nullable=False)
+    anomaly_count: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"), nullable=False)
+    incident_count: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"), nullable=False)
+    model: Mapped[str | None] = mapped_column(Text)
+    model_sha256: Mapped[str | None] = mapped_column(String(64))
+    preprocessing_version: Mapped[str | None] = mapped_column(String(40))
+    feature_names: Mapped[list[str] | None] = mapped_column(JSONB)
+    error_code: Mapped[str | None] = mapped_column(String(40))
+    error_message: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint("period_start <= period_end", name="period_order"),
+        CheckConstraint("speed IN (1, 5, 10, 60)", name="speed_value"),
+        CheckConstraint(_in("state", ("idle", "running", "paused", "completed", "failed", "stopped")),
+                        name="state_label"),
+        CheckConstraint(
+            "total_measurements >= 0 AND processed_measurements >= 0 AND "
+            "scored_measurements >= 0 AND skipped_measurements >= 0 AND "
+            "anomaly_count >= 0 AND incident_count >= 0",
+            name="nonnegative_counts"),
+        Index("uq_simulation_runs_single_running", "state", unique=True,
+              postgresql_where=text("state = 'running'")),
+    )
+
+
+class SimulationRunBuilding(Base):
+    __tablename__ = "simulation_run_buildings"
+
+    simulation_run_id: Mapped[int] = mapped_column(
+        ForeignKey("simulation_runs.id", ondelete="CASCADE"), primary_key=True)
+    building_id: Mapped[int] = mapped_column(
+        ForeignKey("buildings.building_id", ondelete="RESTRICT"), primary_key=True)
+
+
+class SimulationScore(Base):
+    """Model outputs only; the source historical measurement is never copied or changed."""
+
+    __tablename__ = "simulation_scores"
+
+    simulation_run_id: Mapped[int] = mapped_column(primary_key=True)
+    building_id: Mapped[int] = mapped_column(primary_key=True)
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=False), primary_key=True)
+    score: Mapped[float] = mapped_column(DOUBLE, nullable=False)
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["simulation_run_id", "building_id"],
+            ["simulation_run_buildings.simulation_run_id", "simulation_run_buildings.building_id"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("score >= 0 AND score <= 1", name="probability_range"),
+        Index("ix_simulation_scores_run_ts", "simulation_run_id", "ts", "building_id"),
+    )
+
+
+class SimulationSkip(Base):
+    """A measured hour omitted because one or more model features were invalid."""
+
+    __tablename__ = "simulation_skips"
+
+    simulation_run_id: Mapped[int] = mapped_column(primary_key=True)
+    building_id: Mapped[int] = mapped_column(primary_key=True)
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=False), primary_key=True)
+    invalid_features: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["simulation_run_id", "building_id"],
+            ["simulation_run_buildings.simulation_run_id", "simulation_run_buildings.building_id"],
+            ondelete="CASCADE",
+        ),
+        Index("ix_simulation_skips_run_ts", "simulation_run_id", "ts", "building_id"),
+    )
+
+
+class SimulationIncident(Base):
+    __tablename__ = "simulation_incidents"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    simulation_run_id: Mapped[int] = mapped_column(
+        ForeignKey("simulation_runs.id", ondelete="CASCADE"), nullable=False)
+    site_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    period_start: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    period_end: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    duration_hours: Mapped[float] = mapped_column(DOUBLE, nullable=False)
+    n_events: Mapped[int] = mapped_column(Integer, nullable=False)
+    n_buildings: Mapped[int] = mapped_column(Integer, nullable=False)
+    total_event_hours: Mapped[float] = mapped_column(DOUBLE, nullable=False)
+    max_score: Mapped[float | None] = mapped_column(DOUBLE)
+    priority_points: Mapped[int] = mapped_column(Integer, nullable=False)
+    priority: Mapped[str] = mapped_column(String(20), nullable=False)
+    is_partial: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"), nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("period_start <= period_end", name="period_order"),
+        CheckConstraint(_in("priority", PRIORITIES), name="priority_label"),
+        UniqueConstraint("simulation_run_id", "id"),
+        Index("ix_simulation_incidents_run_site_period_start", "simulation_run_id", "site_id", "period_start"),
+    )
+
+
+class SimulationEvent(Base):
+    __tablename__ = "simulation_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    simulation_run_id: Mapped[int] = mapped_column(
+        ForeignKey("simulation_runs.id", ondelete="CASCADE"), nullable=False)
+    incident_id: Mapped[int | None] = mapped_column(Integer)
+    building_id: Mapped[int] = mapped_column(ForeignKey("buildings.building_id", ondelete="RESTRICT"), nullable=False)
+    site_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    period_start: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    period_end: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    peak_time: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    duration_hours: Mapped[float] = mapped_column(DOUBLE, nullable=False)
+    scored_hours: Mapped[int] = mapped_column(Integer, nullable=False)
+    missing_hours: Mapped[float] = mapped_column(DOUBLE, nullable=False)
+    anomalous_hours: Mapped[int] = mapped_column(Integer, nullable=False)
+    seed_hours: Mapped[int] = mapped_column(Integer, nullable=False)
+    max_score: Mapped[float] = mapped_column(DOUBLE, nullable=False)
+    mean_score: Mapped[float] = mapped_column(DOUBLE, nullable=False)
+    ratio_min: Mapped[float | None] = mapped_column(DOUBLE)
+    ratio_mean: Mapped[float | None] = mapped_column(DOUBLE)
+    ratio_max: Mapped[float | None] = mapped_column(DOUBLE)
+    category: Mapped[str] = mapped_column(Text, nullable=False)
+    priority_points: Mapped[int] = mapped_column(Integer, nullable=False)
+    priority: Mapped[str] = mapped_column(String(20), nullable=False)
+    is_partial: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"), nullable=False)
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["simulation_run_id", "incident_id"],
+            ["simulation_incidents.simulation_run_id", "simulation_incidents.id"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("period_start <= period_end", name="period_order"),
+        CheckConstraint(_in("priority", PRIORITIES), name="priority_label"),
+        UniqueConstraint("simulation_run_id", "building_id", "period_start"),
+        Index("ix_simulation_events_run_building_period_start", "simulation_run_id", "building_id", "period_start"),
+        Index("ix_simulation_events_run_site", "simulation_run_id", "site_id"),
     )
 
 

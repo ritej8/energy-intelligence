@@ -69,6 +69,10 @@ export function errorMessage(error: ApiError): string {
       return 'La base de données est momentanément indisponible.';
     case 'llm_not_configured':
       return "Le service d'explication n'est pas configuré.";
+    case 'replay_engine_unavailable':
+      return 'Le worker de replay est actuellement indisponible.';
+    case 'simulation_state_conflict':
+      return "Cette action n'est pas autorisée dans l'état actuel de la simulation.";
     case 'internal_error':
       return 'Le serveur a rencontré une erreur inattendue.';
     default:

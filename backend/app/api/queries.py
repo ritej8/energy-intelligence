@@ -9,9 +9,9 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from backend.app.domain.labels import DUREES, FORMES, MOMENTS, PORTEES, PRIORITIES
+from backend.app.domain.labels import DUREES, FORMES, MOMENTS, PORTEES
 
-Priority = Literal[*PRIORITIES]
+Priority = Literal["faible", "moyenne", "haute"]
 Forme = Literal[*FORMES]
 Duree = Literal[*DUREES]
 Portee = Literal[*PORTEES]
@@ -72,6 +72,28 @@ class IncidentQuery(Paging, DateRange):
     priority: list[Priority] | None = None
     site_id: int | None = Field(None, ge=1)
     min_buildings: int | None = Field(None, ge=1, description="only incidents touching at least this many buildings")
+    sort_by: Literal["priority", "start", "n_buildings", "duration_hours"] = "priority"
+    order: Order = "desc"
+
+
+class SimulationEventQuery(Paging, DateRange):
+    priority: list[Priority] | None = Field(None, description="repeat the parameter to select several")
+    building_id: int | None = Field(None, ge=1)
+    site_id: int | None = Field(None, ge=1)
+    incident_id: int | None = Field(None, ge=1)
+    category: str | None = Field(None, min_length=1, max_length=300)
+    min_score: float | None = Field(None, ge=0, le=1)
+    is_partial: bool | None = None
+    sort_by: Literal["priority", "start", "max_score", "duration_hours"] = "start"
+    order: Order = "asc"
+
+
+class SimulationIncidentQuery(Paging, DateRange):
+    priority: list[Priority] | None = Field(None, description="repeat the parameter to select several")
+    site_id: int | None = Field(None, ge=1)
+    min_buildings: int | None = Field(None, ge=1)
+    min_score: float | None = Field(None, ge=0, le=1)
+    is_partial: bool | None = None
     sort_by: Literal["priority", "start", "n_buildings", "duration_hours"] = "priority"
     order: Order = "desc"
 

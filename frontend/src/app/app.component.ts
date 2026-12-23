@@ -28,6 +28,7 @@ export class AppComponent {
 
   readonly navItems: NavItem[] = [
     { path: '/dashboard', label: 'Tableau de bord' },
+    { path: '/simulations', label: 'Replay historique' },
     { path: '/events', label: 'Événements' },
     { path: '/incidents', label: 'Incidents' },
     { path: '/buildings', label: 'Bâtiments' },
