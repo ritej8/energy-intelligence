@@ -17,7 +17,22 @@ The platform combines a machine learning pipeline, a FastAPI backend, an Angular
 - **Document-grounded assistance:** Retrieve relevant reference documents through an optional RAG pipeline.
 
 ## Architecture
-![alt text](image.png)
+flowchart TD
+    A["Phase 3 exports"] --> B["Ingestion CLI"]
+    B --> C[("PostgreSQL")]
+
+    D["Angular Frontend"] -->|REST API| E["FastAPI Backend"]
+    E --> C
+
+    F["Replay Worker"] --> C
+    F --> G["Trained ML Model"]
+
+    E --> H["LLM Gateway"]
+    H --> I["Gemini API"]
+
+    E --> J["RAG Gateway"]
+    J --> K[("ChromaDB")]
+    J --> L["Reference Documents"]
 ### Technology Stack
 
 | Layer | Technologies |
