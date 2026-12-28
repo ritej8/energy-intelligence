@@ -3,7 +3,13 @@
 EnergyGuard is an energy monitoring and anomaly intelligence platform designed to detect unusual consumption patterns, investigate abnormal behavior across buildings, and support evidence-based analysis.
 
 The platform combines a machine learning pipeline, a FastAPI backend, an Angular dashboard, PostgreSQL persistence, historical replay simulations, and optional LLM-powered explanations with Retrieval-Augmented Generation (RAG).
+## Screenshots
 
+### EnergyGuard Dashboard
+![EnergyGuard Dashboard](docs/dashboard.webp)
+
+### AI-Powered Explanation (RAG)
+![AI Explanation](docs/ai-explanation.webp)
 ## Key Features
 
 - **Energy anomaly detection:** Analyze hourly building consumption using a trained machine learning model.
