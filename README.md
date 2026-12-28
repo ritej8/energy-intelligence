@@ -13,12 +13,14 @@ The platform combines a machine learning pipeline, a FastAPI backend, an Angular
 - **Historical replay simulations:** Reprocess selected historical periods and buildings at configurable speeds.
 - **Simulation controls:** Start, pause, resume, stop, and adjust replay speed.
 - **Progress tracking:** Monitor processed measurements, scored measurements, skipped measurements, and detected anomalies.
-- **AI-powered explanations:** Generate explanations for detected events using an optional LLM integration.
-- **Document-grounded assistance:** Retrieve relevant reference documents through an optional RAG pipeline.
+- **AI-powered explanations:** Generate structured explanations for detected events using an optional LLM integration.
+- **Document-grounded assistance:** Retrieve relevant technical reference documents through an optional RAG pipeline.
 
 ## Architecture
+
+```mermaid
 flowchart TD
-    A["Phase 3 exports"] --> B["Ingestion CLI"]
+    A["Historical Phase 3 Exports"] --> B["Ingestion CLI"]
     B --> C[("PostgreSQL")]
 
     D["Angular Frontend"] -->|REST API| E["FastAPI Backend"]
@@ -28,11 +30,13 @@ flowchart TD
     F --> G["Trained ML Model"]
 
     E --> H["LLM Gateway"]
-    H --> I["Gemini API"]
+    H --> I["Google Gemini API"]
 
     E --> J["RAG Gateway"]
     J --> K[("ChromaDB")]
     J --> L["Reference Documents"]
+```
+
 ### Technology Stack
 
 | Layer | Technologies |
@@ -52,12 +56,13 @@ flowchart TD
 EnergyGuard includes a PostgreSQL-backed replay worker that processes historical energy measurements using the trained anomaly detection model.
 
 A simulation can be configured with:
+
 - A source pipeline run.
 - A selected group of buildings.
 - A historical time interval aligned to whole hours.
-- A replay speed.
+- A configurable replay speed.
 
-Supported replay speeds:
+### Supported Replay Speeds
 
 | Speed | Processing behavior |
 |---|---|
@@ -67,6 +72,7 @@ Supported replay speeds:
 | 60× | Sixty simulated hours per batch |
 
 The replay engine supports:
+
 - Timestamp-aligned batch processing.
 - Persistent progress tracking and resumable execution.
 - Pause, resume, and stop controls.
@@ -82,7 +88,7 @@ The backend exposes a REST API under `/api/v1`.
 
 Interactive API documentation is available through FastAPI Swagger UI at `/docs`.
 
-Main endpoint groups include:
+### Main Endpoint Groups
 
 | Resource | Capabilities |
 |---|---|
@@ -118,40 +124,25 @@ energy-intelligence/
 ├── backend/
 │   ├── app/
 │   │   ├── api/
-│   │   │   ├── routers/
-│   │   │   ├── schemas.py
-│   │   │   └── ...
 │   │   ├── core/
 │   │   ├── db/
-│   │   │   └── migrations/
 │   │   ├── ingestion/
 │   │   ├── integrations/
 │   │   └── services/
-│   │       ├── replay_worker.py
-│   │       ├── simulation_features.py
-│   │       ├── simulation_model.py
-│   │       └── simulations.py
 │   └── models/
 ├── config/
-│   ├── llm.json
-│   └── rag.json
 ├── corpus/
-│   ├── raw/
-│   └── sources.csv
 ├── data/
-│   └── phase3/
 ├── docker/
-│   └── backend.Dockerfile
 ├── frontend/
-│   ├── src/
-│   │   └── app/
-│   │       ├── core/
-│   │       ├── features/
-│   │       └── shared/
-│   ├── Dockerfile
-│   └── nginx.conf
+│   └── src/
+│       └── app/
+│           ├── core/
+│           ├── features/
+│           └── shared/
 ├── scripts/
 ├── src/
+├── tests/
 ├── docker-compose.yml
 ├── alembic.ini
 ├── requirements.txt
@@ -164,48 +155,49 @@ energy-intelligence/
 ### Prerequisites
 
 For the Docker-based setup:
+
 - Docker Desktop
 - Docker Compose
 
 For local development:
+
 - Python 3.12
 - Node.js 22
 - npm 10
 - PostgreSQL 16
 
-### Configuration
-
-Clone the repository:
+### 1. Clone the Repository
 
 ```bash
 git clone https://github.com/ritej8/energy-intelligence.git
 cd energy-intelligence
 ```
 
-Create your local environment file:
+### 2. Configure Environment Variables
 
-```bash
+Create a local environment file:
+
+**Windows CMD:**
+
+```cmd
 copy .env.example .env
 ```
 
-Configure the required values in `.env`.
+**Linux / macOS:**
 
-```env
-DATABASE_URL=postgresql+psycopg://energyguard:energyguard@localhost:5432/energyguard
-TEST_DATABASE_URL=postgresql+psycopg://energyguard:energyguard@localhost:5432/energyguard_test
-CORS_ORIGINS=["http://localhost:4200"]
-
-# Optional: enable LLM-powered explanations
-GEMINI_API_KEY=
+```bash
+cp .env.example .env
 ```
 
-The Gemini API key is optional. The backend can still serve the existing Phase 3 results without it.
+Configure the required values in `.env` according to your local environment.
 
-### Required Data Artifacts
+The Gemini API key is optional. LLM-powered explanations require a valid API key, while the core application can operate without external LLM access.
+
+### 3. Provide Required Data Artifacts
 
 The Phase 3 dataset and trained model are not included in the Git repository.
 
-Before running the complete application, provide the required artifacts:
+Before running the complete application, provide:
 
 - Phase 3 exports under `data/phase3/`.
 - The trained model at `backend/models/modele_final.joblib`.
@@ -213,7 +205,9 @@ Before running the complete application, provide the required artifacts:
 
 The model artifact must match the feature contract expected by the replay engine.
 
-### Option 1 — Run with Docker Compose
+## Running the Application
+
+### Option 1 — Docker Compose
 
 Build and start the services:
 
@@ -221,15 +215,16 @@ Build and start the services:
 docker compose up --build -d
 ```
 
-Docker Compose starts:
+Docker Compose starts the application services, including:
+
 - PostgreSQL.
-- Database preparation.
-- Alembic migrations.
-- The replay worker.
+- Database preparation and migrations.
+- Replay worker.
 - FastAPI backend.
 - Angular frontend served by Nginx.
+- RAG ingestion service when enabled.
 
-Access the application:
+### Application URLs
 
 | Service | URL |
 |---|---|
@@ -264,7 +259,18 @@ Create and activate a virtual environment:
 
 ```bash
 python -m venv .venv
+```
+
+**Windows CMD:**
+
+```cmd
 .venv\Scripts\activate
+```
+
+**Linux / macOS:**
+
+```bash
+source .venv/bin/activate
 ```
 
 Install dependencies:
@@ -303,9 +309,7 @@ npm start
 
 The Angular development server runs at:
 
-```text
 http://localhost:4200
-```
 
 The development proxy forwards `/api` requests to the local FastAPI server at `http://localhost:8000`.
 
@@ -341,14 +345,6 @@ Run the setup diagnostic:
 python scripts/check_setup.py
 ```
 
-The diagnostic checks:
-- Required project files and dependencies.
-- PostgreSQL connectivity.
-- Database migration state.
-- Imported Phase 3 data.
-- API health and overview endpoints.
-- Optional test database configuration.
-
 Run backend tests:
 
 ```bash
@@ -368,7 +364,9 @@ Build the frontend:
 npm run build
 ```
 
-## Configuration Notes
+## Configuration
+
+The main configuration variables include:
 
 | Variable | Purpose |
 |---|---|
@@ -382,9 +380,10 @@ npm run build
 
 LLM and RAG integrations can be disabled independently.
 
-## Current Scope
+## Current Scope and Limitations
 
 EnergyGuard currently combines:
+
 - Phase 3 anomaly detection outputs.
 - A REST API and Angular monitoring interface.
 - Historical replay execution with persistent results.
@@ -392,6 +391,8 @@ EnergyGuard currently combines:
 
 The project is designed to keep historical pipeline data separate from replay outputs and to validate model compatibility before inference.
 
+**Data availability:** The original dataset, trained model artifact, and reference documents are not distributed in this repository. They must be provided separately to reproduce the complete workflow.
+
 ## License
 
-No license has been specified yet.
+No license has been specified yet. All rights are reserved by default unless a license is added to the repository.
