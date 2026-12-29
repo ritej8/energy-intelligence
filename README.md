@@ -9,9 +9,11 @@ EnergyGuard is a prototype, not an automatic diagnosis system. An abnormal consu
 ## Screenshots
 
 ### EnergyGuard Dashboard
+
 ![EnergyGuard Dashboard](docs/dashboard.webp)
 
 ### AI-Powered Explanation
+
 ![AI Explanation](docs/ai-explanation.webp)
 
 ## Results
@@ -41,6 +43,8 @@ Five-fold validation grouped by site:
 | **Gradient Boosting without temperature** | **0.551** | **0.698** | **0.486** | **0.573** |
 
 The consumption-drop rule reaches a similar F1 at higher precision; gradient boosting ranks anomalies better (PR-AUC) and generalizes more consistently across site groups.
+
+Precision, recall and F1 are taken at the F1-optimal threshold on the same out-of-fold scores, so they are slightly optimistic.
 
 The test score is higher than the validation score because the test split is grouped by building, while validation is grouped by site. Validation therefore provides a more conservative estimate of generalization to unseen sites.
 
@@ -178,16 +182,25 @@ energy-intelligence/
 
 ### Prerequisites
 
+- Git.
 - Docker Desktop and Docker Compose.
-- Alternatively, for local development: Python 3.12, Node.js 22, npm 10 and PostgreSQL 16.
+- Python 3.12 to generate the synthetic demo dataset.
+- Alternatively, for local development: Node.js 22, npm 10 and PostgreSQL 16.
 
-### Quick Demo (No API Key or Original Dataset)
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/ritej8/energy-intelligence.git
+cd energy-intelligence
+```
+
+### 2. Quick Demo (No API Key or Original Dataset)
 
 The synthetic dataset supports dashboard exploration, event and incident investigation, and deterministic demo explanations without an external API key.
 
 The historical replay engine requires a trained model at `backend/models/modele_final.joblib`. Without this model file, the dashboard, events, incidents and explanations remain available, but replay cannot run. The original LEAD-trained model is not included in the repository.
 
-**1. Configure the environment**
+**Step 1 — Configure the environment**
 
 Linux/macOS:
 
@@ -209,34 +222,41 @@ LLM_ENABLED=true
 RAG_ENABLED=false
 ```
 
-**2. Generate synthetic data**
+**Step 2 — Generate synthetic data**
 
 ```bash
 python scripts/generate_demo_data.py
 ```
 
-**3. Start the application**
+**Step 3 — Start the application**
 
 ```bash
 docker compose up --build -d
 ```
 
-Import the generated `data/demo/` dataset using the command in **Database Initialization and Data Import**. Then open http://localhost:4200.
+**Step 4 — Import the synthetic dataset**
 
-The replay engine requires the trained model at `backend/models/modele_final.joblib`. This artifact must be provided separately if it is not included in the repository.
+The `data/demo/` directory must be mounted into the API container as described in the Docker Compose configuration below.
+
+Run the import inside the API container:
+
+```bash
+docker compose exec api python -m backend.app.ingestion.cli --label demo-synthetic --events /app/data/demo/events.parquet --incidents /app/data/demo/incidents.parquet --evidence /app/data/demo/evidence.jsonl --readings /app/data/demo/building_timeseries.parquet --buildings /app/data/demo/buildings.parquet --rules /app/data/demo/rules.json --replace
+```
+
+Then open:
+
+http://localhost:4200
 
 The Fake Adapter generates deterministic, structured explanations from event evidence without calling an external LLM. These are demo explanations, not Gemini-generated responses.
 
-### 1. Clone the repository
+**Note:** The quick demo does not include historical replay because the original trained model is not included in the repository.
 
-```bash
-git clone https://github.com/ritej8/energy-intelligence.git
-cd energy-intelligence
-```
-
-### 2. Provide the required artifacts
+### 3. Full Setup (with the LEAD dataset)
 
 The original dataset, trained model and reference documents are not included in the repository.
+
+Provide the following artifacts:
 
 - Pipeline exports: `data/phase3/`.
 - Trained model: `backend/models/modele_final.joblib`.
@@ -277,7 +297,9 @@ docker compose down
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate          # Windows CMD: .venv\Scripts\activate
+source .venv/bin/activate
+# Windows CMD: .venv\Scripts\activate
+
 python -m pip install -r requirements.txt -r requirements-api.txt -r requirements-rag.txt
 python -m alembic upgrade head
 uvicorn backend.app.main:app --reload
@@ -319,6 +341,19 @@ For the synthetic dataset, use the corresponding `data/demo/` paths and a differ
 
 ```bash
 python -m backend.app.ingestion.cli --label demo-synthetic --events data/demo/events.parquet --incidents data/demo/incidents.parquet --evidence data/demo/evidence.jsonl --readings data/demo/building_timeseries.parquet --buildings data/demo/buildings.parquet --rules data/demo/rules.json --replace
+```
+
+When running with Docker Compose, execute the import inside the API container. Make sure `data/demo/` is mounted in the API service:
+
+```yaml
+volumes:
+  - ./data/demo:/app/data/demo:ro
+```
+
+Then use the container paths:
+
+```bash
+docker compose exec api python -m backend.app.ingestion.cli --label demo-synthetic --events /app/data/demo/events.parquet --incidents /app/data/demo/incidents.parquet --evidence /app/data/demo/evidence.jsonl --readings /app/data/demo/building_timeseries.parquet --buildings /app/data/demo/buildings.parquet --rules /app/data/demo/rules.json --replace
 ```
 
 The CLI validates and imports the supplied files.
