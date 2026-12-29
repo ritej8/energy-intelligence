@@ -5,15 +5,39 @@ from backend.app.db.models import Building, Event, Incident
 
 
 def counts(session: Session, run_id: int) -> dict[str, int]:
-    return {
-        "events": session.scalar(select(func.count()).select_from(Event).where(Event.run_id == run_id)) or 0,
-        "incidents": session.scalar(select(func.count()).select_from(Incident).where(Incident.run_id == run_id)) or 0,
-        "buildings_with_events": session.scalar(
-            select(func.count(func.distinct(Event.building_id))).where(Event.run_id == run_id)) or 0,
-        "buildings": session.scalar(select(func.count()).select_from(Building)) or 0,
-        "sites": session.scalar(select(func.count(func.distinct(Building.site_id)))) or 0,
-    }
+    run_buildings = (
+        select(HourlyReading.building_id.label("building_id"))
+        .where(HourlyReading.run_id == run_id)
+        .union(
+            select(Event.building_id.label("building_id"))
+            .where(Event.run_id == run_id)
+        )
+        .subquery()
+    )
 
+    run_building_details = (
+        select(Building.building_id, Building.site_id)
+        .join(run_buildings, Building.building_id == run_buildings.c.building_id)
+        .subquery()
+    )
+
+    return {
+        "events": session.scalar(
+            select(func.count()).select_from(Event).where(Event.run_id == run_id)
+        ) or 0,
+        "incidents": session.scalar(
+            select(func.count()).select_from(Incident).where(Incident.run_id == run_id)
+        ) or 0,
+        "buildings_with_events": session.scalar(
+            select(func.count(func.distinct(Event.building_id))).where(Event.run_id == run_id)
+        ) or 0,
+        "buildings": session.scalar(
+            select(func.count()).select_from(run_building_details)
+        ) or 0,
+        "sites": session.scalar(
+            select(func.count(func.distinct(run_building_details.c.site_id)))
+        ) or 0,
+    }
 
 def group_counts(session: Session, run_id: int, model, column) -> dict[str, int]:
     rows = session.execute(
