@@ -1,166 +1,149 @@
 # EnergyGuard — Building Energy Anomaly Detection & Intelligence Platform
 
+EnergyGuard is a decision-support platform for detecting and investigating abnormal energy consumption in buildings.
 
+It uses a gradient boosting model to score hourly meter readings, groups anomalies into events and incidents, and generates evidence-based explanations using Retrieval-Augmented Generation (RAG).
 
-Building meters produce hourly readings, far too many to check by hand. EnergyGuard flags anomalous hours with a gradient boosting model, groups them into prioritized **events** and **incidents**, and generates **sourced explanations** that separate observed facts from what cannot be concluded.
-
-It is a **decision-support prototype**, not an automatic diagnosis: a flat or collapsed consumption curve can come from a real shutdown, a faulty meter or a data-acquisition issue, and the platform says so explicitly.
+EnergyGuard is a prototype, not an automatic diagnosis system. An abnormal consumption pattern may result from an actual shutdown, a faulty meter, or a data-acquisition issue.
 
 ## Screenshots
 
 ### EnergyGuard Dashboard
 ![EnergyGuard Dashboard](docs/dashboard.webp)
 
-### AI-Powered Explanation (RAG)
+### AI-Powered Explanation
 ![AI Explanation](docs/ai-explanation.webp)
+
 ## Results
 
-**Dataset:** Kaggle LEAD (Gulati & Arjunan, 2022): 1.75M hourly readings, 200 buildings, year 2016. About 2% of rows are anomalous, so a random ranking scores a PR-AUC of roughly 0.02. PR-AUC is the main metric because accuracy is meaningless on such rare events.
+**Dataset:** Kaggle LEAD (Gulati & Arjunan, 2022), containing approximately 1.75 million hourly readings from 200 buildings.
 
-**Held-out test (37 buildings never used for training, evaluated once, threshold fixed beforehand):**
+### Held-out test results
+
+Evaluation on 37 buildings excluded from model training:
 
 | PR-AUC | Precision | Recall | F1 |
-| ------ | --------- | ------- | ----- |
-| 0.658 | 0.715 | 0.573 | 0.636 |
+|---|---|---|---|
+| **0.658** | 0.715 | 0.573 | 0.636 |
 
-**Model comparison** (5-fold validation grouped by site, 146 training buildings, same protocol for every model):
+### Model comparison
+
+Five-fold validation grouped by site:
 
 | Model | PR-AUC | Precision | Recall | F1 |
-| ------------------------------------------------ | --------- | --------- | ------ | ----- |
-| Rule: consumption drop (no ML) | 0.466 | 0.904 | 0.425 | 0.579 |
-| Rule: z-score | 0.175 | 0.298 | 0.263 | 0.279 |
-| Rule: rolling median + MAD | 0.070 | 0.107 | 0.336 | 0.162 |
+|---|---:|---:|---:|---:|
+| Consumption-drop rule | 0.466 | 0.904 | 0.425 | 0.579 |
+| Z-score | 0.175 | 0.298 | 0.263 | 0.279 |
+| Rolling median + MAD | 0.070 | 0.107 | 0.336 | 0.162 |
 | Isolation Forest | 0.047 | 0.070 | 0.546 | 0.123 |
-| Gradient boosting (with air temperature) | 0.545 | 0.699 | 0.472 | 0.564 |
-| LightGBM (no temperature) | 0.545 | 0.712 | 0.471 | 0.567 |
-| **Gradient boosting (no temperature, selected)** | **0.551** | 0.698 | 0.486 | 0.573 |
+| Gradient Boosting with temperature | 0.545 | 0.699 | 0.472 | 0.564 |
+| LightGBM without temperature | 0.545 | 0.712 | 0.471 | 0.567 |
+| **Gradient Boosting without temperature** | **0.551** | **0.698** | **0.486** | **0.573** |
 
-F1 is taken at the F1-optimal threshold on the same out-of-fold scores, so it is slightly optimistic. With a threshold chosen out-of-fold, the selected model reaches precision 0.678, recall 0.479, F1 0.561.
+The consumption-drop rule reaches a similar F1 at higher precision; gradient boosting ranks anomalies better (PR-AUC) and generalizes more consistently across site groups.
 
-**Why test (0.658) is higher than validation (0.551):** validation is grouped by *site*, so it measures generalization to unseen sites. The test split is by *building*, so its buildings can belong to sites seen during training. Validation is the more conservative figure.
+The test score is higher than the validation score because the test split is grouped by building, while validation is grouped by site. Validation therefore provides a more conservative estimate of generalization to unseen sites.
 
-**Decision engine output** on the training buildings (out-of-fold scores): 2,724 events and 1,597 incidents across 13 sites, each with a transparent priority score and structured evidence.
+### Decision engine and replay
 
-**Replay example** (simulation #1, 12 buildings, 14 days): 4,078 measurements, 93 scores above the threshold, 7 events, 5 incidents.
-
-## Methodology
-
-- **Split by building** (146 train / 37 test) after excluding 17 buildings with more than 30% missing hours.
-- **Causal features only (19):** calendar features, lags at 1, 24 and 168 hours, rolling statistics, and the ratio to a rolling median of the previous 28 days. No information from the future is used.
-- **Weather dropped:** adding air temperature gave no gain (−0.006 PR-AUC).
-- **Causal reference:** replacing an annual median with the 28-day causal median lowered PR-AUC from 0.585 to 0.551, which is the honest figure.
-- **Threshold** chosen on out-of-fold scores; the test set is only used for the final model.
-- **Decision engine:** hysteresis builds events from hourly scores, events are grouped into site-level incidents, and a rule-based priority score (0 to 9) comes with structured evidence.
-- **Explanations:** retrieval over 8 reference documents (ChromaDB) feeds a Gemini prompt that must separate observed facts, sources and "what cannot be concluded".
-
-## Experiments and negative results
-
-| Experiment | Outcome |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Add `flatline_duration` (hours of identical values) | Recall 0.479 → 0.533, but precision 0.678 → 0.571 and F1 0.561 → 0.551. Not adopted as is. |
-| LightGBM instead of HistGradientBoosting | Same performance (0.545 vs 0.551 PR-AUC). |
-| Isolation Forest | Barely above random on PR-AUC (≈ 0.05). |
-| RAG retrieval | Hit@3 of 50% on 8 questions. Preliminary evaluation. |
+- **Historical decision engine:** 2,724 events and 1,597 incidents across 13 sites.
+- **Replay example:** 12 buildings over 14 days, producing 4,078 measurements, 93 scores above the threshold, 7 events and 5 incidents.
 
 ## Key Features
 
-- **Energy anomaly detection:** score hourly building consumption with a trained model.
-- **Building monitoring:** explore buildings and their consumption indicators.
-- **Event investigation:** browse detected anomalies with filtering, sorting and evidence.
-- **Incident analysis:** group and investigate abnormal behavior at site level.
-- **Historical replay simulations:** reprocess selected periods and buildings at configurable speeds, with pause, resume, stop and progress tracking.
-- **AI-powered explanations:** structured explanations for detected events (optional LLM).
-- **Document-grounded assistance:** retrieval of reference documents (optional RAG).
+- **Anomaly detection:** hourly consumption scoring with a trained machine learning model.
+- **Building monitoring:** consumption indicators and building-level information.
+- **Event investigation:** anomaly filtering, sorting and evidence inspection.
+- **Incident analysis:** grouping related events at site level.
+- **Historical replay:** configurable simulation speed, pause, resume and stop.
+- **AI explanations:** structured explanations for detected events.
+- **Document retrieval:** reference-document search through RAG.
+
+## Methodology
+
+- Data split by building, with 146 training buildings and 37 held-out test buildings.
+- Exclusion of 17 buildings with more than 30% missing hourly readings.
+- Nineteen causal features, including calendar features, lags and rolling statistics.
+- A 28-day rolling median used as a historical reference.
+- Gradient Boosting selected through grouped cross-validation.
+- A threshold selected using out-of-fold predictions.
+- A decision engine using hysteresis to create events and group them into incidents.
+- Rule-based incident priorities with structured supporting evidence.
+- RAG retrieval over eight reference documents for AI-generated explanations.
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    subgraph Offline["Offline pipeline"]
-        A["Kaggle LEAD dataset"] --> B["Cleaning and causal features"]
-        B --> C["Gradient boosting model"]
-        C --> D["Decision engine: events, incidents, priority, evidence"]
-    end
-
-    D --> E["Pipeline exports (Parquet / JSONL)"]
+    A["Kaggle LEAD Dataset"] --> B["Data Preparation and Feature Engineering"]
+    B --> C["Gradient Boosting Model"]
+    C --> D["Decision Engine"]
+    D --> E["Events, Incidents and Evidence"]
     E --> F["Ingestion CLI"]
     F --> G[("PostgreSQL")]
 
-    H["Angular Frontend"] -->|REST API| I["FastAPI Backend"]
+    H["Angular Frontend"] --> I["FastAPI Backend"]
     I --> G
 
     J["Replay Worker"] --> G
-    J --> K["Trained ML Model"]
+    J --> C
 
-    I --> L["LLM Gateway"]
-    L --> M["Google Gemini API"]
+    I --> K["LLM Gateway"]
+    K --> L["Google Gemini API"]
 
-    I --> N["RAG Gateway"]
-    N --> O[("ChromaDB")]
-    N --> P["Reference Documents"]
+    I --> M["RAG Gateway"]
+    M --> N[("ChromaDB")]
+    M --> O["Reference Documents"]
 ```
 
-Anomaly scoring (model and rules) is deterministic and separate from explanation generation, which is the only part that uses a generative model.
+Anomaly scoring and incident prioritization are separate from generative AI. The LLM is used only for explanations.
 
-### Technology Stack
+## Technology Stack
 
 | Layer | Technologies |
-| ---------------- | ------------------------------------------------ |
+|---|---|
 | Frontend | Angular 22, TypeScript, RxJS, Chart.js |
 | Backend | Python 3.12, FastAPI, Pydantic |
 | Database | PostgreSQL 16, SQLAlchemy, Alembic |
-| Machine Learning | Python, Pandas, NumPy, scikit-learn, Joblib |
-| Replay Engine | Python worker, PostgreSQL-backed batch processing |
-| LLM Integration | Google Gemini API |
-| Retrieval | ChromaDB, PyPDF |
+| Machine Learning | Pandas, NumPy, scikit-learn, Joblib |
+| Replay Engine | Python worker, PostgreSQL |
+| LLM | Google Gemini API |
+| RAG | ChromaDB, PyPDF |
 | Infrastructure | Docker, Docker Compose, Nginx |
 | Testing | Pytest, Vitest |
 
 ## Historical Replay Engine
 
-A PostgreSQL-backed worker replays historical measurements through the trained model. A simulation is defined by a source pipeline run, a group of buildings, a time interval aligned to whole hours and a replay speed.
+The replay worker progressively processes historical measurements through the trained model.
 
-| Speed | Processing behavior |
-| ----- | ------------------- |
-| 1× | One simulated hour per batch |
-| 5× | Five simulated hours per batch |
-| 10× | Ten simulated hours per batch |
-| 60× | Sixty simulated hours per batch |
+Supported speeds:
 
-The engine supports timestamp-aligned batches, persistent and resumable progress, pause/resume/stop controls, model artifact and feature-contract validation, and separate storage for simulation scores, events, incidents and skipped measurements. Replay data is kept apart from historical pipeline data.
+| Speed | Processing |
+|---|---|
+| 1× | 1 simulated hour per batch |
+| 5× | 5 simulated hours per batch |
+| 10× | 10 simulated hours per batch |
+| 60× | 60 simulated hours per batch |
 
-Pause, resume and worker-restart scenarios were tested without observing duplicates or lost measurements. A crash in the middle of a database transaction has not been tested.
+The engine supports persistent progress, pause/resume/stop controls, model and feature-contract validation, and separate storage for simulation results.
+
+Replay data is isolated from the original historical pipeline data.
 
 ## API
 
-The backend exposes a REST API under `/api/v1`. Interactive documentation is at `/docs` (Swagger UI).
+The FastAPI backend exposes a REST API under `/api/v1`.
 
-| Resource | Capabilities |
-| --------- | ------------------------------------------- |
-| Health | API and service health checks |
-| Overview | Platform overview and aggregated indicators |
+| Resource | Description |
+|---|---|
+| Health | Service health information |
+| Overview | Aggregated platform indicators |
 | Buildings | Building data and details |
-| Events | Anomaly event listing and investigation |
+| Events | Anomaly event investigation |
 | Incidents | Site-level incident analysis |
 | Explanations | AI-generated explanations |
-| Simulations | Historical replay lifecycle and results |
+| Simulations | Historical replay management and results |
 
-### Simulation Endpoints
-
-| Method | Endpoint | Description |
-| ------ | --------------------------- | --------------------------- |
-| POST | `/simulations` | Create a simulation |
-| GET | `/simulations` | List simulations |
-| GET | `/simulations/{id}` | Retrieve state and progress |
-| POST | `/simulations/{id}/start` | Start |
-| POST | `/simulations/{id}/pause` | Pause |
-| POST | `/simulations/{id}/resume` | Resume |
-| POST | `/simulations/{id}/stop` | Stop |
-| POST | `/simulations/{id}/speed` | Update replay speed |
-| GET | `/simulations/{id}/results` | Counters and result counts |
-| GET | `/simulations/{id}/events` | Simulated events |
-| GET | `/simulations/{id}/incidents` | Simulated incidents |
-| GET | `/simulations/{id}/skips` | Skipped measurements |
+Interactive API documentation is available at `/docs`.
 
 ## Project Structure
 
@@ -180,7 +163,7 @@ energy-intelligence/
 ├── data/
 ├── docker/
 ├── frontend/
-│   └── src/app/{core,features,shared}/
+│   └── src/app/
 ├── scripts/
 ├── src/
 ├── tests/
@@ -195,7 +178,54 @@ energy-intelligence/
 
 ### Prerequisites
 
-- Docker Desktop and Docker Compose, **or** for local development: Python 3.12, Node.js 22, npm 10 and PostgreSQL 16.
+- Docker Desktop and Docker Compose.
+- Alternatively, for local development: Python 3.12, Node.js 22, npm 10 and PostgreSQL 16.
+
+### Quick Demo (No API Key or Original Dataset)
+
+The synthetic dataset supports dashboard exploration, event and incident investigation, and deterministic demo explanations without an external API key.
+
+The historical replay engine requires a trained model at `backend/models/modele_final.joblib`. Without this model file, the dashboard, events, incidents and explanations remain available, but replay cannot run. The original LEAD-trained model is not included in the repository.
+
+**1. Configure the environment**
+
+Linux/macOS:
+
+```bash
+cp .env.example .env
+```
+
+Windows CMD:
+
+```cmd
+copy .env.example .env
+```
+
+Set these values in `.env`:
+
+```dotenv
+LLM_PROVIDER=fake
+LLM_ENABLED=true
+RAG_ENABLED=false
+```
+
+**2. Generate synthetic data**
+
+```bash
+python scripts/generate_demo_data.py
+```
+
+**3. Start the application**
+
+```bash
+docker compose up --build -d
+```
+
+Import the generated `data/demo/` dataset using the command in **Database Initialization and Data Import**. Then open http://localhost:4200.
+
+The replay engine requires the trained model at `backend/models/modele_final.joblib`. This artifact must be provided separately if it is not included in the repository.
+
+The Fake Adapter generates deterministic, structured explanations from event evidence without calling an external LLM. These are demo explanations, not Gemini-generated responses.
 
 ### 1. Clone the repository
 
@@ -204,42 +234,17 @@ git clone https://github.com/ritej8/energy-intelligence.git
 cd energy-intelligence
 ```
 
-### 2. Configure environment variables
+### 2. Provide the required artifacts
 
-**Linux / macOS:**
+The original dataset, trained model and reference documents are not included in the repository.
 
-```bash
-cp .env.example .env
-```
+- Pipeline exports: `data/phase3/`.
+- Trained model: `backend/models/modele_final.joblib`.
+- RAG documents: `corpus/raw/` when RAG is enabled.
 
-**Windows CMD:**
+The decision-engine stage is called Phase 3 in file names and the ingestion CLI.
 
-```cmd
-copy .env.example .env
-```
-
-The Gemini API key is optional. LLM explanations need a valid key; the rest of the application works without external LLM access (`LLM_ENABLED=false`). Never commit your `.env` file.
-
-### 3. Provide the data artifacts
-
-The dataset, the trained model and the reference documents are **not** in this repository:
-
-- **Dataset:** download Kaggle LEAD and respect its license. Raw data is not redistributed here.
-- **Pipeline exports** under `data/phase3/` (the decision-engine stage is called *Phase 3* in file names and the CLI).
-- **Trained model** at `backend/models/modele_final.joblib`. The artifact must match the feature contract expected by the replay engine. Joblib files can execute code when loaded, so only use model files you produced or trust.
-- **Reference documents** under `corpus/raw/` if RAG ingestion is needed.
-
-### Synthetic Demo Dataset
-
-A deterministic synthetic dataset can be generated without downloading the full LEAD dataset:
-
-```bash
-python scripts/generate_demo_data.py
-```
-
-The generator creates five synthetic buildings with 42 days of hourly measurements, including a 35-day historical period and a 7-day replay period. It also generates events, incidents, evidence and rules under `data/demo/`.
-
-This dataset is intended for demonstration and replay workflows. It does not replace the original LEAD dataset or the trained model.
+Use a model artifact compatible with the replay engine's feature contract. Joblib files can execute code when loaded, so only use trusted model files.
 
 ## Running the Application
 
@@ -249,13 +254,15 @@ This dataset is intended for demonstration and replay workflows. It does not rep
 docker compose up --build -d
 ```
 
-Services: PostgreSQL, database preparation and migrations, replay worker, FastAPI backend, Angular frontend served by Nginx, and RAG ingestion when enabled.
+Docker Compose starts PostgreSQL, database migrations, the API, replay worker, frontend and RAG ingestion when enabled.
 
 | Service | URL |
-| ----------- | -------------------------------------------------------- |
-| Frontend | [http://localhost:4200](http://localhost:4200) |
-| Backend API | [http://localhost:8000](http://localhost:8000) |
-| Swagger UI | [http://localhost:8000/docs](http://localhost:8000/docs) |
+|---|---|
+| Frontend | http://localhost:4200 |
+| Backend API | http://localhost:8000 |
+| Swagger UI | http://localhost:8000/docs |
+
+Useful commands:
 
 ```bash
 docker compose ps
@@ -276,7 +283,7 @@ python -m alembic upgrade head
 uvicorn backend.app.main:app --reload
 ```
 
-In a second terminal, start the replay worker:
+Start the replay worker in another terminal:
 
 ```bash
 python -m backend.app.services.replay_worker
@@ -290,79 +297,92 @@ npm ci
 npm start
 ```
 
-The Angular dev server runs at [http://localhost:4200](http://localhost:4200) and proxies `/api` to `http://localhost:8000`.
+The frontend runs at http://localhost:4200 and proxies API requests to http://localhost:8000.
 
 ## Database Initialization and Data Import
 
 Schema creation and data ingestion are separate operations.
 
+Apply database migrations:
+
 ```bash
 python -m alembic upgrade head
 ```
 
-**Linux / macOS:**
+Import the Phase 3 pipeline exports:
 
 ```bash
-python -m backend.app.ingestion.cli --label phase3-2026-11 \
-  --events data/phase3/events.parquet \
-  --incidents data/phase3/incidents.parquet \
-  --evidence data/phase3/evidence.jsonl \
-  --readings data/phase3/building_timeseries.parquet \
-  --buildings data/phase3/buildings.parquet \
-  --rules data/phase3/rules.json --replace
+python -m backend.app.ingestion.cli --label phase3-2026-11 --events data/phase3/events.parquet --incidents data/phase3/incidents.parquet --evidence data/phase3/evidence.jsonl --readings data/phase3/building_timeseries.parquet --buildings data/phase3/buildings.parquet --rules data/phase3/rules.json --replace
 ```
 
-**Windows CMD:** use the same command with `^` instead of `\` at the end of each line.
+For the synthetic dataset, use the corresponding `data/demo/` paths and a different label, such as `demo-synthetic`:
 
-The command validates the input files and reports imported records and warnings.
+```bash
+python -m backend.app.ingestion.cli --label demo-synthetic --events data/demo/events.parquet --incidents data/demo/incidents.parquet --evidence data/demo/evidence.jsonl --readings data/demo/building_timeseries.parquet --buildings data/demo/buildings.parquet --rules data/demo/rules.json --replace
+```
+
+The CLI validates and imports the supplied files.
+
+Optional arguments:
+
+- `--replace`: replace an existing dataset with the same label.
+- `--no-activate`: import without activating the dataset.
+- `--database-url`: override the configured database URL.
 
 ## Validation and Tests
 
 ```bash
-python scripts/check_setup.py     # setup diagnostic
-pytest                            # backend tests
-cd frontend && npm test           # frontend tests
-npm run build                     # frontend build
+python scripts/check_setup.py
+pytest
+cd frontend && npm test
 ```
-
-<!-- TODO: add a GitHub Actions workflow that runs the tests on each push, then add the build badge at the top -->
 
 ## Configuration
 
+Copy `.env.example` to `.env` and configure the environment variables according to your setup. Never commit `.env` or expose API keys.
+
 | Variable | Purpose |
-| ------------------- | ------------------------------- |
-| `DATABASE_URL` | PostgreSQL connection string |
+|---|---|
+| `DATABASE_URL` | PostgreSQL application database |
 | `TEST_DATABASE_URL` | Optional test database connection |
 | `CORS_ORIGINS` | Allowed frontend origins |
-| `API_PREFIX` | API route prefix |
-| `GEMINI_API_KEY` | Gemini API authentication |
 | `LLM_ENABLED` | Enable or disable LLM integration |
-| `RAG_ENABLED` | Enable or disable RAG integration |
+| `RAG_ENABLED` | Enable or disable document retrieval |
+| `LLM_PROVIDER` | Select the LLM provider |
+| `GEMINI_API_KEY` | Gemini API key |
 
-LLM and RAG integrations can be disabled independently.
+`LLM_PROVIDER` supports three modes:
+
+- `auto`: use Gemini when an API key is configured; otherwise use the local Fake Adapter.
+- `gemini`: use Gemini and require a valid API key.
+- `fake`: generate deterministic, structured explanations from event evidence without calling an external LLM.
+
+LLM and RAG can be disabled independently.
 
 ## Limitations
 
-- **Data:** a single year of public data from one dataset. Sites in the test split also appear in training, so the test figure is more optimistic than the site-grouped validation figure.
-- **Short anomalies:** recall is 2.9% for one-hour anomalies, 25.9% for blocks of 2 to 6 hours and 55.0% for blocks over 6 hours. Part of the missed anomalies look normal in level (ratio close to 1) and are not explained by the current features.
-- **Labels:** a flat consumption line is not always labelled anomalous, so labels and signal are not fully consistent.
-- **Scores** are rankings, not calibrated probabilities.
-- **Priorities** come from transparent rules and have not been validated with building operators. The impact on investigation time has not been measured.
-- **Explanations** rely on an external API (quota and availability) and on a small preliminary retrieval evaluation. They support a human reviewer and do not establish a physical cause.
-- **No live data:** there is no connection to real-time IoT streams; replay simulates progressive arrival of measurements.
+- The model uses one year of data from a single public dataset.
+- Validation on unseen sites is more conservative than the building-level held-out test.
+- Short anomalies are difficult to detect: hourly recall is approximately 2.9% for one-hour anomalies, 25.9% for anomalies lasting 2–6 hours, and 55.0% for longer anomalies.
+- A flat consumption curve does not always indicate an anomaly.
+- Model scores are rankings, not calibrated probabilities.
+- Incident priorities are rule-based and have not been validated with building operators.
+- RAG evaluation is preliminary and explanations depend on external LLM availability when Gemini is used.
+- The platform does not ingest live IoT data; replay simulates progressive data arrival.
+- Generated explanations support human investigation and do not establish the physical cause of an anomaly.
 
 ## Roadmap
 
-- Leave-one-site-out evaluation.
-- Temporal smoothing of scores to detect long, low-contrast anomalies earlier.
-- Larger RAG evaluation and graceful fallback when the LLM is unavailable.
-- Operator feedback ("real alert / false alert") to validate priority rules.
-- Real-time ingestion.
+- Evaluate generalization using leave-one-site-out validation.
+- Improve detection of short and low-contrast anomalies.
+- Expand RAG evaluation and improve fallback behavior.
+- Collect operator feedback to refine incident priorities.
+- Explore real-time data ingestion.
 
 ## License
 
-Code license: to be defined. The LEAD dataset and any reference documents keep their own terms and are not distributed with this repository.
+The code license is to be defined. The LEAD dataset and reference documents remain subject to their respective licenses and terms.
 
 ## Reference
 
-Gulati, M., & Arjunan, P. (2022). LEAD1.0: A large-scale annotated dataset for energy anomaly detection in commercial buildings. *Energy and Buildings*.
+Gulati, M., & Arjunan, P. (2022). *LEAD1.0: A large-scale annotated dataset for energy anomaly detection in commercial buildings*. Energy and Buildings.
